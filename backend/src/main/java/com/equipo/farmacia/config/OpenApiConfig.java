@@ -12,7 +12,8 @@ public class OpenApiConfig {
     public OpenAPI farmaciaOpenApi() {
         return new OpenAPI().info(new Info()
                 .title("API de gestión de farmacia")
-                .description("Base del proyecto. Administración de categorías y proveedores.")
-                .version("1.0.0"));
+                .description("Sistema de farmacia 7CM2: inventario por lote y caducidad, catálogo, proveedores, "
+                        + "clientes, empleados y ventas. Incluye subida de archivos y envío de correos por Gmail SMTP.")
+                .version("2.0.0"));
     }
 }
