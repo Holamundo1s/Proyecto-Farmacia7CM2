@@ -6,7 +6,8 @@ UNION ALL SELECT 'cliente', COUNT(*) FROM cliente
 UNION ALL SELECT 'medicamento', COUNT(*) FROM medicamento
 UNION ALL SELECT 'lote', COUNT(*) FROM lote
 UNION ALL SELECT 'venta', COUNT(*) FROM venta
-UNION ALL SELECT 'detalle_venta', COUNT(*) FROM detalle_venta;
+UNION ALL SELECT 'detalle_venta', COUNT(*) FROM detalle_venta
+UNION ALL SELECT 'archivo', COUNT(*) FROM archivo;
 
 SELECT v.id_venta, v.total_venta, SUM(d.subtotal) AS suma_detalles
 FROM venta v JOIN detalle_venta d USING (id_venta)
