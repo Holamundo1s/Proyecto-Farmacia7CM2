@@ -85,8 +85,8 @@ La carga inicial contiene 3 categorías, 3 proveedores, 3 empleados, 3 clientes,
 
 ```powershell
 Set-Location backend
-mvn clean verify
-mvn spring-boot:run
+.\mvnw.cmd clean verify
+.\mvnw.cmd spring-boot:run
 ```
 
 También puedes arrancar el JAR generado, desde `backend/`.
@@ -101,18 +101,28 @@ Hibernate valida las ocho entidades frente al esquema al arrancar. El esquema se
 
 ## Operaciones disponibles
 
-| Método | Ruta | Resultado correcto |
+Todas están documentadas en Swagger UI con sus parámetros, cuerpos y respuestas.
+
+| Recurso | Rutas | Notas |
 |---|---|---|
-| GET | `/api/categorias` | 200 con una lista |
-| GET | `/api/categorias/{id}` | 200 con una categoría |
-| POST | `/api/categorias` | 201 y cabecera `Location` |
-| PUT | `/api/categorias/{id}` | 200 con la categoría actualizada |
-| DELETE | `/api/categorias/{id}` | 204 |
-| GET | `/api/proveedores` | 200 con una lista |
-| GET | `/api/proveedores/{id}` | 200 con un proveedor |
-| POST | `/api/proveedores` | 201 y cabecera `Location` |
-| PUT | `/api/proveedores/{id}` | 200 con el proveedor actualizado |
-| DELETE | `/api/proveedores/{id}` | 204 |
+| Categoría | `GET/POST /api/categorias`, `GET/PUT/DELETE /api/categorias/{id}` | 409 si tiene medicamentos |
+| Proveedor | `GET/POST /api/proveedores`, `GET/PUT/DELETE /api/proveedores/{id}` | 409 si tiene lotes |
+| Medicamento | `GET/POST /api/medicamentos`, `GET/PUT/DELETE /api/medicamentos/{id}` | 409 si tiene lotes |
+| Cliente | `GET/POST /api/clientes`, `GET/PUT/DELETE /api/clientes/{id}` | Sus ventas quedan sin cliente |
+| Empleado | `GET/POST /api/empleados?soloActivos=`, `GET/PUT/DELETE /api/empleados/{id}`, `PATCH /api/empleados/{id}/reactivar` | DELETE es borrado lógico |
+| Lote | `GET/POST /api/lotes`, `GET/PUT/DELETE /api/lotes/{id}`, `GET /api/lotes/por-caducar?dias=30`, `GET /api/lotes/vencidos` | Estado VIGENTE, POR_CADUCAR, AGOTADO o VENCIDO |
+| Venta | `GET/POST /api/ventas`, `GET/DELETE /api/ventas/{id}`, `POST /api/ventas/{id}/ticket` | POST registra en una transacción; DELETE cancela y regresa el stock |
+| Detalle de venta | `GET /api/detalles-venta`, `GET /api/detalles-venta/{id}` | Se crean y eliminan con la venta |
+| Archivo | `GET/POST /api/archivos`, `GET/DELETE /api/archivos/{id}`, `GET /api/archivos/{id}/descarga` | multipart, campo `archivo`, opcional `idMedicamento` |
+| Correo | `POST /api/correos/prueba` | Prueba del SMTP de Gmail |
+
+### Reglas de la venta
+
+`POST /api/ventas` recibe el empleado, el cliente opcional y las partidas (`idLote`, `cantidad`). En una sola transacción bloquea cada lote con `SELECT ... FOR UPDATE`, rechaza lotes vencidos o sin stock suficiente (422), toma el precio del catálogo, calcula subtotales y total y descuenta existencias. Si cualquier partida falla no se guarda nada. Al confirmarse, si el cliente tiene correo se le envía el ticket en HTML de forma asíncrona; un fallo de SMTP no revierte la venta.
+
+### Archivos
+
+Se aceptan pdf, png, jpg, jpeg, webp y txt hasta 10 MB. El servicio limpia el nombre, valida la extensión, calcula la huella SHA-256 y guarda el contenido en la tabla `archivo` (BYTEA). Se guarda en la base de datos porque el disco de Render es efímero y se borra en cada reinicio.
 
 Ejemplos de cuerpos para POST y PUT.
 
@@ -235,3 +245,10 @@ Comprobaciones realizadas el 1 de diciembre de 2026 con Java 21 y PostgreSQL 17.
 Después de publicar el repositorio, cada integrante podrá clonarlo, copiar `.env.example` a `.env`, crear su base local, ejecutar los dos scripts SQL y arrancar el backend con los pasos anteriores.
 
 `.gitignore` excluye `.env`, compilaciones, archivos de IDE y subidas locales. Conserva `.env.example` con valores de muestra. La cuenta y la contraseña de aplicación de Gmail, las claves de Supabase y las credenciales de la nube se completan en cada entorno.
+
+## Despliegue en la nube (segundo avance)
+
+- **Base de datos:** YugabyteDB Aeon (PostgreSQL compatible). Se crea la base `farmacia_db` y se ejecuta `database/farmacia.sql`. La URL JDBC es `jdbc:postgresql://<host>:55433/farmacia_db` con `DB_SSLMODE=require`.
+- **Backend:** Render, Web Service con Docker (`backend/Dockerfile`). `render.yaml` define el servicio; en el panel se capturan `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `MAIL_USERNAME`, `MAIL_PASSWORD` y `MAIL_FROM`.
+- En YugabyteDB la lista de IP permitidas debe incluir las IP de salida de Render (o `0.0.0.0/0` durante la evaluación).
+- Swagger UI queda en `https://<servicio>.onrender.com/swagger-ui.html`. El plan gratuito se suspende sin tráfico; la primera petición tarda cerca de un minuto en despertar.
