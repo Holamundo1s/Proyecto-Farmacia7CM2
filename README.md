@@ -1,6 +1,6 @@
 # Proyecto-Farmacia7CM2
 
-Sistema de base de datos y API REST para gestionar una farmacia: inventario por lote y caducidad, catálogo de medicamentos, proveedores, clientes y ventas. Busca reducir mermas por caducidad, descontrol de stock y errores de cobro. Incluye envío de correos y subida de archivos.
+Sistema de base de datos, API REST y frontend en Angular para gestionar una farmacia: inventario por lote y caducidad, catálogo de medicamentos, proveedores, clientes y ventas. Busca reducir mermas por caducidad, descontrol de stock y errores de cobro. Incluye inicio de sesión con roles, reportes y tickets en PDF, envío de correos con el ticket adjunto y subida de archivos.
 
 Backend del segundo avance, integrado y desplegado en Render con base de datos en YugabyteDB Aeon. Usa Java 21, Spring Boot 3.5.16, Maven, PostgreSQL compatible y Springdoc 2.8.17. El código Java y el JSON usan camelCase. Las tablas y columnas SQL usan snake_case con mapeos JPA explícitos.
 
@@ -13,13 +13,19 @@ Backend del segundo avance, integrado y desplegado en Render con base de datos e
 | Estado del servicio | https://farmacia-7cm2-api.onrender.com/health |
 | Repositorio | https://github.com/Holamundo1s/Proyecto-Farmacia7CM2 |
 
-La API permite probar sus operaciones desde Swagger UI sin autenticación. La documentación contiene 24 rutas y 46 operaciones bajo `/api`. `/health` es el endpoint de comprobación del servicio.
+La documentación contiene 32 rutas y 57 operaciones bajo `/api`. `/health`, Swagger UI y `POST /api/auth/login` son públicos; el resto de las operaciones requieren un token JWT. Para probarlas en Swagger UI:
+
+1. Ejecuta `POST /api/auth/login` con un usuario y contraseña.
+2. Copia el valor de `token` de la respuesta.
+3. Pulsa **Authorize**, pega el token y confirma.
 
 ## Contenido
 
-- `database/farmacia.sql` crea las nueve tablas e inserta datos ficticios coherentes.
+- `database/farmacia.sql` crea las diez tablas e inserta datos ficticios coherentes.
+- `database/migracion_usuario.sql` agrega la tabla `usuario` a una base que ya tenía las otras nueve, sin borrar datos.
 - `database/validar.sql` muestra los conteos y comprueba subtotales, totales y vigencia de los lotes vendidos.
-- `backend/` contiene la aplicación, nueve entidades JPA y nueve repositorios, las operaciones de las ocho entidades de negocio, la gestión de archivos y el correo SMTP.
+- `backend/` contiene la aplicación, diez entidades JPA y diez repositorios, las operaciones de las ocho entidades de negocio, la seguridad con JWT, los usuarios, los reportes PDF, la gestión de archivos y el correo SMTP.
+- `frontend/` contiene la aplicación web en Angular 20 que consume la API.
 - `.env.example` contiene las variables de configuración y valores de ejemplo.
 - `backend/mvnw` y `backend/mvnw.cmd` permiten utilizar Maven Wrapper.
 - `backend/Dockerfile` empaqueta el backend con Java 21.
@@ -90,9 +96,9 @@ Carga el esquema y valida los datos desde la raíz del repositorio. `-W` solicit
 psql -X -h localhost -p 5432 -U farmacia_app -d farmacia_db -W -v ON_ERROR_STOP=1 -f database/farmacia.sql -f database/validar.sql
 ```
 
-**El script reinicia las nueve tablas del proyecto y sus datos.** Ejecútalo en una base de desarrollo exclusiva. Toda la carga está dentro de una transacción. Al repetirla se reinician los identity y se reconstruyen los datos de prueba.
+**El script reinicia las diez tablas del proyecto y sus datos.** Ejecútalo en una base de desarrollo exclusiva. Toda la carga está dentro de una transacción. Al repetirla se reinician los identity y se reconstruyen los datos de prueba.
 
-La carga inicial contiene 3 categorías, 3 proveedores, 3 empleados, 3 clientes, 5 medicamentos, 7 lotes, 3 ventas y 3 detalles. Los totales son 91.00, 89.90 y 124.00. Los stocks de los primeros tres lotes ya reflejan las salidas de 2, 1 y 2 unidades. Hay una venta sin cliente, un lote vencido, otro que vence en siete días y uno agotado. Las fechas son relativas al día de ejecución. La tabla `archivo` se crea vacía y se puebla mediante las subidas realizadas desde el API. Los conteos de una base ya utilizada pueden variar por las operaciones de prueba.
+La carga inicial contiene 3 categorías, 3 proveedores, 3 empleados, 3 clientes, 5 medicamentos, 7 lotes, 3 ventas y 3 detalles. Los totales son 91.00, 89.90 y 124.00. Los stocks de los primeros tres lotes ya reflejan las salidas de 2, 1 y 2 unidades. Hay una venta sin cliente, un lote vencido, otro que vence en siete días y uno agotado. Las fechas son relativas al día de ejecución. Las tablas `archivo` y `usuario` se crean vacías; el primer administrador se crea al arrancar la API (ver Seguridad). La tabla `archivo` y se puebla mediante las subidas realizadas desde el API. Los conteos de una base ya utilizada pueden variar por las operaciones de prueba.
 
 ## Compilar y arrancar
 
@@ -110,7 +116,7 @@ java -jar target/farmacia-0.0.1-SNAPSHOT.jar
 
 Abre [Swagger UI](http://localhost:8080/swagger-ui.html). El navegador sigue la redirección a la interfaz. El documento OpenAPI está en [API docs](http://localhost:8080/v3/api-docs). Si el puerto 8080 está ocupado, configura `PORT=8081` en `.env`, reinicia la aplicación y abre `http://localhost:8081/swagger-ui.html`.
 
-Hibernate valida las nueve entidades frente al esquema al arrancar. El esquema se administra con el SQL de `database/`. Si cambias una columna, actualiza también su entidad JPA y el diccionario del informe.
+Hibernate valida las diez entidades frente al esquema al arrancar. El esquema se administra con el SQL de `database/`. Si cambias una columna, actualiza también su entidad JPA y el diccionario del informe.
 
 ## Operaciones disponibles
 
@@ -127,11 +133,15 @@ Todas están documentadas en Swagger UI con sus parámetros, cuerpos y respuesta
 | Venta | `GET/POST /api/ventas`, `GET/DELETE /api/ventas/{id}`, `POST /api/ventas/{id}/ticket` | POST registra en una transacción; DELETE cancela y regresa el stock |
 | Detalle de venta | `GET /api/detalles-venta`, `GET /api/detalles-venta/{id}` | Se crean y eliminan con la venta |
 | Archivo | `GET/POST /api/archivos`, `GET/DELETE /api/archivos/{id}`, `GET /api/archivos/{id}/descarga` | multipart, campo `archivo`, opcional `idMedicamento` |
+| Venta (PDF) | `GET /api/ventas/{id}/pdf` | Ticket de la venta en PDF |
 | Correo | `POST /api/correos/prueba` | Prueba del SMTP de Gmail |
+| Autenticación | `POST /api/auth/login`, `GET /api/auth/me` | Devuelve el token JWT y los datos del usuario |
+| Usuario | `GET/POST /api/usuarios`, `GET/PUT/DELETE /api/usuarios/{id}` | Sólo ADMIN; contraseña cifrada con BCrypt |
+| Reportes | `GET /api/reportes/resumen`, `GET /api/reportes/inventario/pdf`, `GET /api/reportes/ventas/pdf?desde=&hasta=` | Cifras del panel y reportes en PDF |
 
 ### Reglas de la venta
 
-`POST /api/ventas` recibe el empleado, el cliente opcional y las partidas (`idLote`, `cantidad`). En una sola transacción bloquea cada lote con `SELECT ... FOR UPDATE`, rechaza lotes vencidos o sin stock suficiente (422), toma el precio del catálogo, calcula subtotales y total y descuenta existencias. Si cualquier partida falla no se guarda nada. Después del commit, si el cliente tiene correo y SMTP está configurado, se envía el ticket en HTML de forma asíncrona. Un fallo de SMTP se registra en el log y la venta permanece confirmada. La cancelación restaura las existencias y elimina las partidas asociadas.
+`POST /api/ventas` recibe el empleado, el cliente opcional y las partidas (`idLote`, `cantidad`). En una sola transacción bloquea cada lote con `SELECT ... FOR UPDATE`, rechaza lotes vencidos o sin stock suficiente (422), toma el precio del catálogo, calcula subtotales y total y descuenta existencias. Si cualquier partida falla no se guarda nada. Después del commit, si el cliente tiene correo y SMTP está configurado, se envía el ticket en HTML con el PDF adjunto, de forma asíncrona. Un fallo de SMTP se registra en el log y la venta permanece confirmada. La cancelación restaura las existencias y elimina las partidas asociadas.
 
 ### Archivos
 
@@ -169,11 +179,11 @@ Los errores tienen un formato uniforme.
 }
 ```
 
-Los datos inválidos producen 400, los recursos inexistentes 404, los duplicados o eliminaciones bloqueadas por relaciones 409, las cargas demasiado grandes 413, las reglas de negocio incumplidas 422, los fallos de SMTP 502 y los errores inesperados 500. La respuesta 500 contiene un mensaje genérico. Una categoría con medicamentos o un proveedor con lotes devuelve 409 al intentar eliminarlo.
+Los datos inválidos producen 400, la falta de token o un token vencido 401, un rol sin permiso 403, los recursos inexistentes 404, los duplicados o eliminaciones bloqueadas por relaciones 409, las cargas demasiado grandes 413, demasiados intentos fallidos de inicio de sesión 429, las reglas de negocio incumplidas 422, los fallos de SMTP 502 y los errores inesperados 500. La respuesta 500 contiene un mensaje genérico. Una categoría con medicamentos o un proveedor con lotes devuelve 409 al intentar eliminarlo.
 
 ## Modelo acordado
 
-El modelo final contiene `categoria`, `proveedor`, `empleado`, `cliente`, `medicamento`, `lote`, `venta`, `detalle_venta` y `archivo`. La tabla `archivo` almacena los metadatos y el contenido binario, con una relación opcional hacia `medicamento`. Las reglas principales son las siguientes.
+El modelo final contiene `categoria`, `proveedor`, `empleado`, `cliente`, `medicamento`, `lote`, `venta`, `detalle_venta`, `archivo` y `usuario`. La tabla `archivo` almacena los metadatos y el contenido binario, con una relación opcional hacia `medicamento`. La tabla `usuario` guarda las cuentas de acceso con su contraseña cifrada (BCrypt), su rol y, opcionalmente, el empleado al que pertenece. Las reglas principales son las siguientes.
 
 | Aspecto | Regla final |
 |---|---|
@@ -210,8 +220,9 @@ El servicio de ventas registra la operación dentro de una sola transacción, bl
 | venta | Venta | VentaRepository | idVenta |
 | detalle_venta | DetalleVenta | DetalleVentaRepository | idDetalle |
 | archivo | Archivo | ArchivoRepository | idArchivo |
+| usuario | Usuario | UsuarioRepository | idUsuario |
 
-El paquete base es `com.equipo.farmacia`. Contiene `config`, `controller`, `service`, `repository`, `entity`, `dto`, `exception` y `event`. Todas las relaciones se representan mediante `@ManyToOne` con carga diferida y `@JoinColumn` explícito. Las relaciones de Java se llaman `categoria`, `proveedor`, `medicamento`, `cliente`, `empleado`, `venta` y `lote`, según la entidad. Cada repositorio extiende `JpaRepository<Entidad, Integer>`.
+El paquete base es `com.equipo.farmacia`. Contiene `config`, `controller`, `service`, `repository`, `entity`, `dto`, `exception`, `event` y `security`. Todas las relaciones se representan mediante `@ManyToOne` con carga diferida y `@JoinColumn` explícito. Las relaciones de Java se llaman `categoria`, `proveedor`, `medicamento`, `cliente`, `empleado`, `venta` y `lote`, según la entidad. Cada repositorio extiende `JpaRepository<Entidad, Integer>`.
 
 Los controladores utilizan DTOs para las solicitudes y respuestas JSON. Los servicios realizan los mapeos dentro de sus transacciones para acceder a las relaciones diferidas. Las operaciones de escritura utilizan `@Transactional`.
 
@@ -227,12 +238,52 @@ Los controladores utilizan DTOs para las solicitudes y respuestas JSON. Los serv
 | `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | Conexión y remitente de Gmail SMTP |
 | `STORAGE_BUCKET`, `STORAGE_LOCAL_PATH`, `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` | Variables heredadas de la configuración inicial. El almacenamiento implementado utiliza `archivo.datos` en PostgreSQL |
 | `MAX_FILE_SIZE`, `MAX_REQUEST_SIZE` | Límites multipart |
+| `JWT_SECRET`, `JWT_EXPIRATION_MINUTES` | Clave para firmar los tokens (mínimo 32 caracteres) y su duración, 480 minutos por defecto |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD` | Administrador que se crea al arrancar si no existe ninguno activo |
+| `FRONTEND_ORIGINS` | Orígenes permitidos por CORS, separados por comas. Por defecto `http://localhost:4200` |
+| `APP_TIMEZONE` | Zona horaria de la aplicación, por defecto `America/Mexico_City` |
 
 Los datos de conexión de BD son necesarios para arrancar. Para enviar correos se requieren `MAIL_USERNAME` y `MAIL_PASSWORD`, con una contraseña de aplicación de Gmail. `MAIL_FROM` permite configurar el remitente. Los archivos se almacenan en la misma base de datos del sistema.
 
 El despliegue utiliza `SPRING_PROFILES_ACTIVE=prod`, `DB_SSLMODE=require` y una conexión a YugabyteDB Aeon con el formato `jdbc:postgresql://<host>:55433/farmacia_db`. `DB_USERNAME` y `DB_PASSWORD` contienen las credenciales de esa instancia. `DB_PREPARE_THRESHOLD=0` desactiva los prepared statements del servidor. El perfil prod conserva `ddl-auto=validate` y desactiva el registro de SQL. Las credenciales se configuran mediante variables del entorno de despliegue.
 
 Los accesos del docente se documentan en la sección 11 del informe PDF entregado en Moodle. Para ejecutar localmente contra la nube, completa `.env` con esos datos, la URL JDBC correspondiente y `DB_SSLMODE=require`. El usuario del docente permite consultar y operar datos. La creación del esquema se realiza con la cuenta propietaria de la base.
+
+## Seguridad
+
+La API es *stateless* y se protege con Spring Security y tokens JWT firmados con HS256.
+
+- `POST /api/auth/login` valida usuario y contraseña (BCrypt) y devuelve un token con vigencia de 8 horas. Tras 5 intentos fallidos en 15 minutos responde 429.
+- Cada petición envía el token en `Authorization: Bearer <token>`. Sin token o con uno vencido la respuesta es 401 en JSON.
+- **ADMIN** tiene acceso completo. **EMPLEADO** consulta todo, registra ventas, reenvía tickets y da de alta o edita clientes; las demás escrituras responden 403.
+- Usuarios y correo de prueba son exclusivos de ADMIN. Un administrador no puede desactivarse, quitarse el rol ni eliminarse a sí mismo.
+- Si no existe ningún administrador activo, la API crea uno al arrancar con `ADMIN_USERNAME` y `ADMIN_PASSWORD`. Después se recomienda cambiar esa contraseña desde la pantalla de usuarios.
+- Si `JWT_SECRET` no está definida se usa una clave temporal y los tokens dejan de servir al reiniciar; en producción debe configurarse.
+
+## Reportes PDF y correo
+
+La API genera con OpenPDF el ticket de cada venta (media carta), el inventario por lote (carta horizontal) y el reporte de ventas de un periodo. Cuando una venta tiene cliente con correo, el ticket se envía en HTML con el PDF adjunto; `POST /api/ventas/{id}/ticket` lo reenvía.
+
+## Frontend
+
+`frontend/` es una aplicación Angular 20 con componentes standalone, signals y formularios reactivos. Cubre todas las operaciones de la API:
+
+- Inicio de sesión, cierre por sesión vencida y menús según el rol.
+- Panel con las cifras del día y del mes y el anaquel de caducidades, que acomoda cada lote según el mes en que caduca.
+- Punto de venta que sugiere primero los lotes que caducan antes, arma la cuenta, registra la venta y ofrece el ticket PDF y su reenvío por correo.
+- Historial de ventas con detalle, ticket PDF, reenvío y cancelación.
+- Lotes con filtros por caducar, vencidos y agotados; medicamentos, categorías, proveedores, clientes, empleados (baja y reactivación) y usuarios.
+- Archivos (subida, descarga y eliminación), reportes PDF, correo de prueba y enlace a la documentación Swagger.
+
+Requiere Node.js 20 o posterior. Con la API corriendo en `http://localhost:8080`:
+
+```powershell
+Set-Location frontend
+npm ci
+npm start
+```
+
+Abre http://localhost:4200. La compilación de producción (`npm run build`) usa la API de Render definida en `src/environments/environment.ts` y deja los archivos en `dist/frontend/browser`. Para publicarla como Static Site en Render se usa ese directorio, el comando `npm ci && npm run build` y una regla de reescritura de `/*` a `/index.html`. La URL del sitio se agrega a `FRONTEND_ORIGINS` en el servicio de la API.
 
 ## Validación del proyecto integrado
 
@@ -266,6 +317,6 @@ La instancia utilizada para la entrega es **Render Starter**, según la configur
 
 **La definición versionada en `render.yaml` todavía declara `plan: free`.** Para reproducir la configuración de la entrega, selecciona Starter en Render y revisa el plan al aplicar ese archivo.
 
-Configura en Render `SPRING_PROFILES_ACTIVE=prod`, `DB_SSLMODE=require`, `DB_PREPARE_THRESHOLD=0`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `MAIL_USERNAME`, `MAIL_PASSWORD` y `MAIL_FROM`. YugabyteDB debe permitir las conexiones procedentes del servicio de Render.
+Configura en Render `SPRING_PROFILES_ACTIVE=prod`, `DB_SSLMODE=require`, `DB_PREPARE_THRESHOLD=0`, `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `JWT_SECRET`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` y `FRONTEND_ORIGINS`. Antes de desplegar esta versión sobre una base existente ejecuta `database/migracion_usuario.sql` con la cuenta propietaria; Hibernate valida el esquema al arrancar y la API no inicia si falta la tabla `usuario`. YugabyteDB debe permitir las conexiones procedentes del servicio de Render.
 
 La URL base del API es https://farmacia-7cm2-api.onrender.com. Los accesos de consulta y la interfaz Swagger están disponibles en la sección inicial de este documento.
