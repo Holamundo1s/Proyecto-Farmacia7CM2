@@ -1,13 +1,57 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { HttpClient } from '@angular/common/http';
 import { filter } from 'rxjs';
 import { AuthService } from '../core/auth.service';
 import { environment } from '../../environments/environment';
 import { Buscador } from '../shared/componentes/buscador';
+import { CarritoService } from '../core/carrito.service';
+import { Rol } from '../core/models';
 
-interface Enlace { ruta: string; texto: string; soloAdmin?: boolean; }
+interface Enlace { ruta: string; texto: string; externo?: boolean; carrito?: boolean; }
 interface Grupo { titulo: string; enlaces: Enlace[]; }
+
+/** Menú de cada rol: el empleado sólo ve lo que usa en el mostrador. */
+const MENUS: Record<Rol, Grupo[]> = {
+  ADMIN: [
+    { titulo: 'Negocio', enlaces: [
+      { ruta: '/panel', texto: 'Panel del negocio' },
+      { ruta: '/reportes', texto: 'Reportes PDF' },
+    ] },
+    { titulo: 'Mostrador', enlaces: [
+      { ruta: '/venta', texto: 'Punto de venta', carrito: true },
+      { ruta: '/ventas', texto: 'Ventas y cancelaciones' },
+    ] },
+    { titulo: 'Inventario', enlaces: [
+      { ruta: '/lotes', texto: 'Lotes y caducidades' },
+      { ruta: '/medicamentos', texto: 'Medicamentos y precios' },
+      { ruta: '/categorias', texto: 'Categorías' },
+      { ruta: '/proveedores', texto: 'Proveedores' },
+    ] },
+    { titulo: 'Personas y accesos', enlaces: [
+      { ruta: '/clientes', texto: 'Clientes' },
+      { ruta: '/empleados', texto: 'Empleados' },
+      { ruta: '/usuarios', texto: 'Usuarios y roles' },
+    ] },
+    { titulo: 'Sistema', enlaces: [
+      { ruta: '/archivos', texto: 'Archivos' },
+      { ruta: '/correo', texto: 'Correo de prueba' },
+      { ruta: '/swagger-ui.html', texto: 'Documentación de la API', externo: true },
+    ] },
+  ],
+  EMPLEADO: [
+    { titulo: 'Mostrador', enlaces: [
+      { ruta: '/venta', texto: 'Punto de venta', carrito: true },
+      { ruta: '/ventas', texto: 'Tickets del día' },
+      { ruta: '/clientes', texto: 'Clientes' },
+    ] },
+    { titulo: 'Consulta', enlaces: [
+      { ruta: '/medicamentos', texto: 'Existencias y precios' },
+      { ruta: '/lotes', texto: 'Caducidades' },
+      { ruta: '/panel', texto: 'Alertas del anaquel' },
+    ] },
+  ],
+};
 
 @Component({
   selector: 'app-shell',
@@ -21,7 +65,7 @@ interface Grupo { titulo: string; enlaces: Enlace[]; }
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
         <span class="sr-only">Menú</span>
       </button>
-      <a routerLink="/panel" class="marca" aria-label="Farmacia 7CM2, ir al panel">
+      <a routerLink="/" class="marca" aria-label="Farmacia 7CM2, ir al inicio">
         <span class="cruz" aria-hidden="true"></span>
         <span class="marca-txt">Farmacia <b>7CM2</b></span>
       </a>
@@ -33,11 +77,11 @@ interface Grupo { titulo: string; enlaces: Enlace[]; }
           <span class="api-txt">{{ api() === 'ok' ? 'En línea' : api() === 'caida' ? 'Sin conexión' : 'Conectando' }}</span>
         </span>
         @if (auth.usuario(); as u) {
-          <span class="quien">
+          <span class="quien" [class]="modo()">
             <span class="inicial" aria-hidden="true">{{ (u.nombreEmpleado || u.username)[0] }}</span>
             <span class="quien-txt">
               <strong>{{ u.nombreEmpleado || u.username }}</strong>
-              <small>{{ u.rol === 'ADMIN' ? 'Administrador' : 'Empleado' }}</small>
+              <span class="modo-pill">{{ textoModo() }}</span>
             </span>
           </span>
         }
@@ -47,16 +91,28 @@ interface Grupo { titulo: string; enlaces: Enlace[]; }
 
     <div class="marco" [class.abierto]="menuAbierto()">
       <nav id="menu" class="lateral" aria-label="Secciones">
-        @for (g of grupos; track g.titulo) {
+        @if (auth.usuario(); as u) {
+          <div class="credencial" [class]="modo()">
+            <span class="banda" aria-hidden="true"></span>
+            <p class="cred-modo">{{ textoModo() }}</p>
+            <p class="cred-nombre">{{ u.nombreEmpleado || u.username }}</p>
+            <p class="cred-alcance">{{ auth.esAdmin() ? 'Acceso completo: ventas, inventario, personal y reportes.' : 'Ventas en mostrador y consulta de existencias.' }}</p>
+          </div>
+        }
+        @for (g of grupos(); track g.titulo) {
           <div class="grupo" role="group" [attr.aria-label]="g.titulo">
             <p class="grupo-titulo" aria-hidden="true">{{ g.titulo }}</p>
             @for (e of g.enlaces; track e.ruta) {
-              @if (!e.soloAdmin || auth.esAdmin()) {
-                <a [routerLink]="e.ruta" routerLinkActive="activo" ariaCurrentWhenActive="page">{{ e.texto }}</a>
+              @if (e.externo) {
+                <a [href]="apiUrl + e.ruta" target="_blank" rel="noopener">{{ e.texto }} <span class="sr-only">(abre en otra pestaña)</span></a>
+              } @else {
+                <a [routerLink]="e.ruta" routerLinkActive="activo" ariaCurrentWhenActive="page">
+                  {{ e.texto }}
+                  @if (e.carrito && carrito.piezas()) {
+                    <span class="cuenta-nav" [attr.aria-label]="carrito.piezas() + ' piezas en la cuenta'">{{ carrito.piezas() }}</span>
+                  }
+                </a>
               }
-            }
-            @if (g.titulo === 'Documentos') {
-              <a [href]="docs" target="_blank" rel="noopener">Documentación de la API <span class="sr-only">(abre en otra pestaña)</span></a>
             }
           </div>
         }
@@ -90,13 +146,15 @@ interface Grupo { titulo: string; enlaces: Enlace[]; }
     .punto { width: 9px; height: 9px; border-radius: 50%; background: var(--primario); box-shadow: 0 0 0 3px var(--primario-claro); }
     .espera .punto { background: var(--alerta); box-shadow: 0 0 0 3px var(--alerta-claro); }
     .caida .punto { background: var(--peligro); box-shadow: 0 0 0 3px var(--peligro-claro); }
-    .quien { display: flex; align-items: center; gap: 0.6rem; }
+    .quien { display: flex; align-items: center; gap: 0.6rem; --modo: var(--modo-admin); --modo-claro: var(--modo-admin-claro); }
+    .quien.mostrador, .credencial.mostrador { --modo: var(--modo-mostrador); --modo-claro: var(--modo-mostrador-claro); }
     .inicial {
       width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center;
-      background: var(--primario-claro); color: var(--primario-hondo); font: 700 1rem var(--f-titulo); text-transform: uppercase;
+      background: var(--modo-claro); color: var(--modo); font: 700 1rem var(--f-titulo); text-transform: uppercase;
+      box-shadow: 0 0 0 2px var(--superficie), 0 0 0 4px var(--modo);
     }
-    .quien-txt { display: grid; line-height: 1.2; }
-    .quien-txt small { color: var(--tinta-2); font-size: 0.8rem; }
+    .quien-txt { display: grid; justify-items: start; gap: 0.15rem; line-height: 1.2; }
+    .modo-pill { font-size: 0.75rem; font-weight: 700; padding: 0.05rem 0.5rem; border-radius: 999px; background: var(--modo); color: #fff; }
     .menu-btn { display: none; width: 2.75rem; padding: 0; }
     .menu-btn svg { width: 1.5rem; height: 1.5rem; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; }
 
@@ -105,6 +163,21 @@ interface Grupo { titulo: string; enlaces: Enlace[]; }
       position: sticky; top: 68px; height: calc(100vh - 68px); overflow-y: auto;
       display: flex; flex-direction: column; gap: 1.1rem; padding: 1.5rem 0.9rem 2rem 1.1rem;
     }
+    .credencial {
+      --modo: var(--modo-admin); --modo-claro: var(--modo-admin-claro);
+      position: relative; padding: 1.35rem 0.95rem 0.9rem; margin-bottom: 0.25rem;
+      background: var(--superficie); border: 1px solid var(--linea); border-radius: 12px; box-shadow: var(--sombra-2);
+      overflow: hidden;
+    }
+    .credencial .banda { position: absolute; inset: 0 0 auto; height: 8px; background: var(--modo); }
+    .credencial .banda::after {
+      content: ''; position: absolute; left: 50%; top: 14px; width: 34px; height: 5px; margin-left: -17px;
+      border-radius: 3px; background: var(--linea);
+    }
+    .cred-modo { font: 800 1rem var(--f-titulo); color: var(--modo); letter-spacing: -0.01em; margin-top: 0.35rem; }
+    .cred-nombre { font-weight: 600; margin-top: 0.1rem; }
+    .cred-alcance { font-size: 0.8rem; color: var(--tinta-2); margin-top: 0.35rem; line-height: 1.35; }
+    .lateral > * { flex-shrink: 0; }
     .grupo { display: grid; gap: 2px; }
     .grupo-titulo { font: 600 0.8rem var(--f-texto); color: var(--tinta-2); padding: 0 0.75rem 0.3rem; }
     .grupo a {
@@ -113,12 +186,19 @@ interface Grupo { titulo: string; enlaces: Enlace[]; }
       transition: background var(--rapido), color var(--rapido);
     }
     .grupo a:hover { background: var(--neutro-claro); color: var(--tinta); }
+    .grupo a { display: flex; align-items: center; justify-content: space-between; gap: 0.5rem; }
+    .cuenta-nav {
+      min-width: 1.5rem; padding: 0 0.4rem; border-radius: 999px; text-align: center;
+      background: var(--modo-mostrador); color: #fff; font: 700 0.75rem/1.35rem var(--f-texto);
+      animation: late 300ms cubic-bezier(0.3, 1.6, 0.5, 1);
+    }
+    @keyframes late { from { transform: scale(0.5); } }
     .grupo a.activo { background: var(--superficie); color: var(--primario-hondo); font-weight: 600; box-shadow: inset 3px 0 0 var(--primario), 0 1px 2px rgba(15,50,44,0.08); }
     .contenido { padding: 2rem clamp(1rem, 3vw, 2.75rem) 4rem 1.25rem; min-width: 0; max-width: 1320px; outline: none; }
     .velo { display: none; }
 
     @media (max-width: 1100px) {
-      .api-txt, .quien-txt { display: none; }
+      .api-txt, .quien-txt strong { display: none; }
       .marca { width: auto; }
     }
     @media (max-width: 860px) {
@@ -142,31 +222,11 @@ export class Shell {
   protected readonly auth = inject(AuthService);
   protected readonly menuAbierto = signal(false);
   protected readonly api = signal<'?' | 'ok' | 'caida'>('?');
-  protected readonly docs = `${environment.apiUrl}/swagger-ui.html`;
-
-  protected readonly grupos: Grupo[] = [
-    { titulo: 'Mostrador', enlaces: [
-      { ruta: '/panel', texto: 'Panel' },
-      { ruta: '/venta', texto: 'Punto de venta' },
-      { ruta: '/ventas', texto: 'Ventas' },
-    ] },
-    { titulo: 'Inventario', enlaces: [
-      { ruta: '/lotes', texto: 'Lotes y caducidades' },
-      { ruta: '/medicamentos', texto: 'Medicamentos' },
-      { ruta: '/categorias', texto: 'Categorías' },
-      { ruta: '/proveedores', texto: 'Proveedores' },
-    ] },
-    { titulo: 'Personas', enlaces: [
-      { ruta: '/clientes', texto: 'Clientes' },
-      { ruta: '/empleados', texto: 'Empleados' },
-      { ruta: '/usuarios', texto: 'Usuarios y accesos', soloAdmin: true },
-    ] },
-    { titulo: 'Documentos', enlaces: [
-      { ruta: '/reportes', texto: 'Reportes PDF' },
-      { ruta: '/archivos', texto: 'Archivos' },
-      { ruta: '/correo', texto: 'Correo de prueba', soloAdmin: true },
-    ] },
-  ];
+  protected readonly carrito = inject(CarritoService);
+  protected readonly apiUrl = environment.apiUrl;
+  protected readonly grupos = computed(() => MENUS[this.auth.rol() ?? 'EMPLEADO']);
+  protected readonly modo = computed(() => (this.auth.esAdmin() ? 'admin' : 'mostrador'));
+  protected readonly textoModo = computed(() => (this.auth.esAdmin() ? 'Modo administrador' : 'Modo mostrador'));
 
   constructor() {
     inject(Router).events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => this.menuAbierto.set(false));

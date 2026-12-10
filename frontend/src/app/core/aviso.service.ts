@@ -9,21 +9,22 @@ export class AvisoService {
   readonly avisos = signal<Aviso[]>([]);
   private siguiente = 1;
 
-  ok(texto: string): void {
-    this.mostrar(texto, 'ok');
+  ok(texto: string, duracion = 3500): void {
+    this.mostrar(texto, 'ok', duracion);
   }
 
   error(error: unknown): void {
-    this.mostrar(typeof error === 'string' ? error : mensajeError(error), 'error');
+    this.mostrar(typeof error === 'string' ? error : mensajeError(error), 'error', 7000);
   }
 
   cerrar(id: number): void {
     this.avisos.update(a => a.filter(x => x.id !== id));
   }
 
-  private mostrar(texto: string, tipo: Aviso['tipo']): void {
+  private mostrar(texto: string, tipo: Aviso['tipo'], duracion: number): void {
     const id = this.siguiente++;
-    this.avisos.update(a => [...a, { id, texto, tipo }]);
-    setTimeout(() => this.cerrar(id), tipo === 'error' ? 7000 : 3500);
+    // Como máximo tres a la vez: al agregar muchos productos seguidos no se tapa la pantalla.
+    this.avisos.update(a => [...a.filter(x => x.texto !== texto), { id, texto, tipo }].slice(-3));
+    setTimeout(() => this.cerrar(id), duracion);
   }
 }
