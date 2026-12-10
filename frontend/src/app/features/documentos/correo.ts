@@ -1,8 +1,8 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ApiService } from '../core/api.service';
-import { AvisoService } from '../core/aviso.service';
-import { Mensaje } from '../core/models';
+import { ApiService } from '../../core/api.service';
+import { AvisoService } from '../../core/aviso.service';
+import { Mensaje } from '../../core/models';
 
 @Component({
   selector: 'app-correo',
@@ -39,12 +39,12 @@ import { Mensaje } from '../core/models';
   `,
   styles: `
     .sobre {
-      max-width: 640px; display: grid; gap: 1rem; background: var(--blanco); padding: 1.5rem;
+      max-width: 640px; display: grid; gap: 1rem; background: var(--superficie); padding: 1.5rem;
       border: 1px solid var(--linea); border-radius: var(--r-panel);
-      border-image: repeating-linear-gradient(135deg, var(--verde) 0 14px, var(--blanco) 14px 22px, var(--rojo) 22px 36px, var(--blanco) 36px 44px) 8;
+      border-image: repeating-linear-gradient(135deg, var(--primario) 0 14px, var(--superficie) 14px 22px, var(--peligro) 22px 36px, var(--superficie) 36px 44px) 8;
       border-width: 8px; border-style: solid;
     }
-    small.falla { color: var(--rojo); }
+    small.falla { color: var(--peligro); }
   `,
 })
 export class Correo {

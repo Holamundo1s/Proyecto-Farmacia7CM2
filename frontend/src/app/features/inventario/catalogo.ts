@@ -2,15 +2,17 @@ import { Component, ElementRef, computed, inject, signal, viewChild } from '@ang
 import { FormControl, FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
-import { ApiService } from '../core/api.service';
-import { AuthService } from '../core/auth.service';
-import { AvisoService } from '../core/aviso.service';
+import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { AvisoService } from '../../core/aviso.service';
 import { Campo, ConfigCatalogo, Fila, Opcion } from './catalogos';
+import { Esqueleto } from '../../shared/componentes/esqueleto';
+import { Vacio } from '../../shared/componentes/vacio';
 
 /** Página de alta, consulta, edición y baja para los catálogos sencillos. */
 @Component({
   selector: 'app-catalogo',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, Esqueleto, Vacio],
   template: `
     <header class="cabecera">
       <div>
@@ -31,11 +33,12 @@ import { Campo, ConfigCatalogo, Fila, Opcion } from './catalogos';
     </div>
 
     @if (cargando()) {
-      <p class="cargando">Cargando {{ c.titulo.toLowerCase() }}…</p>
+      <app-esqueleto [columnas]="c.columnas.length" [etiqueta]="c.titulo.toLowerCase()" />
     } @else if (filas().length === 0) {
-      <div class="vacio tabla-marco">
-        <p>Todavía no hay {{ c.titulo.toLowerCase() }} registrados.</p>
-        @if (puedeEscribir()) { <button class="btn sec" type="button" (click)="abrir()">Agregar {{ c.singular }}</button> }
+      <div class="tabla-marco">
+        <app-vacio [titulo]="'Todavía no hay ' + c.titulo.toLowerCase()" [texto]="c.descripcion">
+          @if (puedeEscribir()) { <button class="btn" type="button" (click)="abrir()">Agregar {{ c.singular }}</button> }
+        </app-vacio>
       </div>
     } @else {
       <div class="tabla-marco">
@@ -69,7 +72,7 @@ import { Campo, ConfigCatalogo, Fila, Opcion } from './catalogos';
                 }
               </tr>
             } @empty {
-              <tr><td [attr.colspan]="c.columnas.length + 1" class="tenue">Ningún registro coincide con “{{ busqueda() }}”.</td></tr>
+              <tr><td [attr.colspan]="c.columnas.length + 1"><app-vacio ilustracion="busqueda" [titulo]="'Nada coincide con “' + busqueda() + '”'" texto="Revisa la ortografía o busca con menos palabras." /></td></tr>
             }
           </tbody>
         </table>
@@ -140,8 +143,8 @@ import { Campo, ConfigCatalogo, Fila, Opcion } from './catalogos';
   `,
   styles: `
     .cuenta { padding-bottom: 0.55rem; }
-    .rojo { color: var(--rojo); }
-    .rojo:hover { background: var(--rojo-claro); }
+    .rojo { color: var(--peligro); }
+    .rojo:hover { background: var(--peligro-claro); }
     .mayus { text-transform: uppercase; }
   `,
 })

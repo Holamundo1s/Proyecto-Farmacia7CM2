@@ -1,7 +1,8 @@
-import { HttpClient, HttpErrorResponse, HttpParams, HttpResponse } from '@angular/common/http';
+import { HttpClient, HttpParams, HttpResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../environments/environment';
+import { ErrorApi } from './interceptores/error.interceptor';
 
 /** Acceso genérico a la API REST de la farmacia. */
 @Injectable({ providedIn: 'root' })
@@ -83,16 +84,8 @@ export function pestanaParaPdf(): Window | null {
   return w;
 }
 
-/** Convierte un error HTTP en un mensaje claro para la persona usuaria. */
-export async function mensajeError(error: unknown): Promise<string> {
-  if (error instanceof HttpErrorResponse) {
-    if (error.status === 0) return 'No hay conexión con el servidor. Revisa tu internet o espera a que la API despierte (puede tardar un minuto).';
-    let cuerpo = error.error;
-    if (cuerpo instanceof Blob) {
-      try { cuerpo = JSON.parse(await cuerpo.text()); } catch { cuerpo = null; }
-    }
-    if (cuerpo && typeof cuerpo.mensaje === 'string') return cuerpo.mensaje;
-    if (error.status === 403) return 'Tu rol no tiene permiso para esta operación.';
-  }
+/** Mensaje para la persona usuaria; los errores HTTP ya llegan traducidos por el interceptor. */
+export function mensajeError(error: unknown): string {
+  if (error instanceof ErrorApi) return error.message;
   return 'Ocurrió un error inesperado. Inténtalo de nuevo.';
 }

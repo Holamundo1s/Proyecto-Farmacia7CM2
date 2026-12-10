@@ -1,19 +1,21 @@
-import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
-import { ApiService } from '../core/api.service';
-import { AuthService } from '../core/auth.service';
-import { AvisoService } from '../core/aviso.service';
-import { Cliente, Empleado, Lote, Medicamento, Mensaje, Venta } from '../core/models';
-import { dinero } from '../core/formato';
-import { EtiquetaLote } from '../componentes/etiqueta-lote';
+import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { AvisoService } from '../../core/aviso.service';
+import { Cliente, Empleado, Lote, Medicamento, Mensaje, Venta } from '../../core/models';
+import { dinero } from '../../core/formato';
+import { EtiquetaLote } from '../../shared/componentes/etiqueta-lote';
+import { Esqueleto } from '../../shared/componentes/esqueleto';
+import { Vacio } from '../../shared/componentes/vacio';
 
 interface Partida { lote: Lote; precio: number; cantidad: number; }
 
 @Component({
   selector: 'app-punto-venta',
-  imports: [FormsModule, RouterLink, EtiquetaLote],
+  imports: [FormsModule, RouterLink, EtiquetaLote, Esqueleto, Vacio],
   template: `
     <header class="cabecera">
       <div>
@@ -32,7 +34,7 @@ interface Partida { lote: Lote; precio: number; cantidad: number; }
           </label>
         </div>
         @if (cargando()) {
-          <p class="cargando">Cargando anaquel…</p>
+          <app-esqueleto tipo="etiquetas" [filas]="6" etiqueta="lotes disponibles" />
         } @else {
           <div class="rejilla">
             @for (l of disponibles(); track l.idLote) {
@@ -42,7 +44,7 @@ interface Partida { lote: Lote; precio: number; cantidad: number; }
                 @if (enCarrito(l); as n) { <span class="en-carrito">{{ n }} en la cuenta</span> }
               </button>
             } @empty {
-              <p class="vacio">No hay lotes vendibles que coincidan. Los lotes vencidos o sin piezas no se pueden vender.</p>
+              <app-vacio class="todo" ilustracion="busqueda" titulo="No hay lotes para vender con esa búsqueda" texto="Los lotes vencidos o sin piezas no aparecen aquí. Revisa el nombre o borra la búsqueda.">@if (busqueda()) { <button class="btn sec" type="button" (click)="busqueda.set('')">Borrar búsqueda</button> }</app-vacio>
             }
           </div>
         }
@@ -141,20 +143,26 @@ interface Partida { lote: Lote; precio: number; cantidad: number; }
     .pos { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 1.5rem; align-items: start; }
     .buscar { margin-bottom: 1rem; max-width: 420px; }
     .rejilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.8rem; }
+    .todo { grid-column: 1 / -1; }
     .tomar { all: unset; position: relative; display: grid; cursor: pointer; border-radius: 4px; }
-    .tomar:hover app-etiqueta-lote { border-color: var(--verde); box-shadow: 0 6px 18px rgba(11, 107, 83, 0.15); }
-    .tomar:focus-visible { outline: 3px solid var(--verde); outline-offset: 2px; }
+    .tomar:hover app-etiqueta-lote { border-color: var(--primario); box-shadow: 0 10px 24px -10px rgba(15, 118, 110, 0.45); transform: translateY(-2px); }
+    .tomar:active app-etiqueta-lote { transform: scale(0.98); }
+    .tomar:focus-visible { outline: 3px solid var(--primario); outline-offset: 2px; }
     .tomar:disabled { cursor: not-allowed; opacity: 0.55; }
     .en-carrito {
       position: absolute; top: -8px; right: 8px; background: var(--tinta); color: #fff;
       font-size: var(--t-xs); font-weight: 700; padding: 0.05rem 0.5rem; border-radius: 999px;
+      animation: pop 260ms cubic-bezier(0.3, 1.6, 0.5, 1);
     }
+    @keyframes pop { from { transform: scale(0.4); opacity: 0; } }
+    @keyframes entra { from { opacity: 0; transform: translateX(10px); } }
+    .lineas li { animation: entra 200ms ease-out; }
 
     .cuenta { position: sticky; top: 1rem; }
     .ticket {
-      display: grid; gap: 1rem; background: var(--blanco); border: 1px solid var(--linea);
+      display: grid; gap: 1rem; background: var(--superficie); border: 1px solid var(--linea);
       border-radius: var(--r-panel); padding: 1.1rem 1.1rem 1.25rem;
-      border-top: 6px solid var(--verde);
+      border-top: 6px solid var(--primario); box-shadow: 0 1px 2px rgba(15,50,44,0.06);
     }
     .vacia { padding: 1rem 0; }
     .lineas { list-style: none; margin: 0; padding: 0; display: grid; }
@@ -169,12 +177,12 @@ interface Partida { lote: Lote; precio: number; cantidad: number; }
     .cantidad .btn { width: 2rem; padding: 0; font-size: 1.1rem; }
     .importe { grid-area: imp; align-self: center; font-weight: 700; font-size: 1.05rem; }
     .total { display: flex; justify-content: space-between; align-items: baseline; border-top: 2px solid var(--tinta); padding-top: 0.6rem; }
-    .total span:first-child { font-family: var(--f-caja); font-weight: 700; font-size: var(--t-m); }
+    .total span:first-child { font-family: var(--f-titulo); font-weight: 700; font-size: var(--t-m); }
     .total .cifra { font-size: var(--t-xl); font-weight: 700; }
     .atiende { font-size: var(--t-xs); }
     .botones { display: grid; gap: 0.4rem; }
     .grande { min-height: 3rem; font-size: var(--t-m); }
-    .cobrado { font-size: var(--t-xxl); font-weight: 700; color: var(--verde); }
+    .cobrado { font-size: var(--t-xxl); font-weight: 700; color: var(--primario); }
 
     @media (max-width: 980px) {
       .pos { grid-template-columns: 1fr; }
@@ -189,6 +197,9 @@ export class PuntoVenta {
   protected readonly dinero = dinero;
   private readonly dlgListo = viewChild.required<ElementRef<HTMLDialogElement>>('dlgListo');
   private readonly buscador = viewChild<ElementRef<HTMLInputElement>>('buscador');
+
+  /** ?buscar= que manda el buscador de la barra superior. */
+  readonly buscar = input<string>();
 
   protected readonly cargando = signal(true);
   protected readonly cobrando = signal(false);
@@ -220,6 +231,10 @@ export class PuntoVenta {
 
   constructor() {
     this.cargar();
+    effect(() => {
+      const q = this.buscar();
+      if (q) untracked(() => this.busqueda.set(q));
+    });
   }
 
   private cargar(): void {

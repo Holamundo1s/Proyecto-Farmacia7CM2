@@ -1,11 +1,11 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
-import { ApiService } from '../core/api.service';
-import { AuthService } from '../core/auth.service';
-import { AvisoService } from '../core/aviso.service';
-import { hoyIso } from '../core/formato';
-import { environment } from '../../environments/environment';
+import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { AvisoService } from '../../core/aviso.service';
+import { hoyIso } from '../../core/formato';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-reportes',
@@ -52,12 +52,12 @@ import { environment } from '../../environments/environment';
     .hojas { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 1.25rem; }
     .hoja {
       display: grid; gap: 0.9rem; align-content: start; justify-items: start;
-      background: var(--blanco); border: 1px solid var(--linea); border-radius: 3px; padding: 1.25rem 1.25rem 1.4rem;
+      background: var(--superficie); border: 1px solid var(--linea); border-radius: 3px; padding: 1.25rem 1.25rem 1.4rem;
       box-shadow: 4px 4px 0 var(--linea-suave);
     }
     .hoja-cab { display: grid; gap: 0.2rem; width: 100%; padding-bottom: 0.6rem; border-bottom: 2px solid var(--tinta); }
-    .formato { font-size: var(--t-xs); color: var(--tinta-suave); }
-    .hoja p { color: var(--tinta-suave); max-width: 46ch; }
+    .formato { font-size: var(--t-xs); color: var(--tinta-2); }
+    .hoja p { color: var(--tinta-2); max-width: 46ch; }
     .rango { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; width: 100%; }
     em { font-style: normal; font-weight: 700; color: var(--tinta); }
   `,

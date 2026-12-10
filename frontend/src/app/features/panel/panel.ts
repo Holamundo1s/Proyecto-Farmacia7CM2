@@ -1,12 +1,14 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
-import { ApiService } from '../core/api.service';
-import { AuthService } from '../core/auth.service';
-import { AvisoService } from '../core/aviso.service';
-import { Lote, Resumen, Venta } from '../core/models';
-import { aFecha, dinero, formatoFechaHora, hoyIso } from '../core/formato';
-import { EtiquetaLote } from '../componentes/etiqueta-lote';
+import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { AvisoService } from '../../core/aviso.service';
+import { Lote, Resumen, Venta } from '../../core/models';
+import { aFecha, dinero, formatoFechaHora, hoyIso } from '../../core/formato';
+import { EtiquetaLote } from '../../shared/componentes/etiqueta-lote';
+import { Esqueleto } from '../../shared/componentes/esqueleto';
+import { Vacio } from '../../shared/componentes/vacio';
 
 interface Repisa { clave: string; titulo: string; detalle: string; lotes: Lote[]; vencida?: boolean; }
 
@@ -16,7 +18,7 @@ const hoyLargo = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numer
 
 @Component({
   selector: 'app-panel',
-  imports: [RouterLink, EtiquetaLote],
+  imports: [RouterLink, EtiquetaLote, Esqueleto, Vacio],
   template: `
     <header class="cabecera">
       <div>
@@ -42,6 +44,8 @@ const hoyLargo = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numer
           <span class="valor cifra">{{ r.lotesAgotados }}</span><span>lotes agotados</span>
         </a>
       </section>
+    } @else {
+      <app-esqueleto tipo="cifras" [filas]="5" etiqueta="resumen del día" class="bloque" />
     }
 
     <section class="anaquel-sec" aria-labelledby="t-anaquel">
@@ -50,12 +54,11 @@ const hoyLargo = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numer
         <p class="tenue">Cada lote con piezas, acomodado según el mes en que caduca. Vende primero lo de la izquierda.</p>
       </div>
       @if (cargando()) {
-        <p class="cargando">Cargando lotes…</p>
+        <app-esqueleto tipo="etiquetas" [filas]="4" etiqueta="anaquel de caducidades" />
       } @else if (repisas().length === 0) {
-        <div class="vacio">
-          <p>No hay lotes con piezas en existencia.</p>
-          @if (auth.esAdmin()) { <a class="btn sec" routerLink="/lotes">Registrar un lote</a> }
-        </div>
+        <app-vacio titulo="El anaquel está vacío" texto="No hay lotes con piezas en existencia. Registra la mercancía que llega para empezar a vender.">
+          @if (auth.esAdmin()) { <a class="btn" routerLink="/lotes">Registrar lote</a> }
+        </app-vacio>
       } @else {
         <div class="anaquel" tabindex="0" aria-label="Lotes por mes de caducidad">
           @for (r of repisas(); track r.clave) {
@@ -77,70 +80,76 @@ const hoyLargo = new Intl.DateTimeFormat('es-MX', { weekday: 'long', day: 'numer
       }
     </section>
 
-    <section aria-labelledby="t-recientes">
-      <div class="sec-cab fila">
-        <h2 id="t-recientes">Últimas ventas</h2>
-        <a routerLink="/ventas">Ver todas las ventas</a>
-      </div>
-      @if (recientes().length) {
-        <div class="tabla-marco">
-          <table>
-            <thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Atendió</th><th class="num">Total</th></tr></thead>
-            <tbody>
-              @for (v of recientes(); track v.idVenta) {
-                <tr>
-                  <td class="cifra">{{ v.idVenta }}</td>
-                  <td class="sin-corte">{{ fechaHora(v.fechaHora) }}</td>
-                  <td>{{ v.nombreCliente || 'Público general' }}</td>
-                  <td>{{ v.nombreEmpleado }}</td>
-                  <td class="num cifra">{{ dinero(v.totalVenta) }}</td>
-                </tr>
-              }
-            </tbody>
-          </table>
+    @defer (on viewport) {
+      <section aria-labelledby="t-recientes">
+        <div class="sec-cab fila">
+          <h2 id="t-recientes">Últimas ventas</h2>
+          <a routerLink="/ventas">Ver todas las ventas</a>
         </div>
-      } @else if (!cargando()) {
-        <p class="tenue">Todavía no hay ventas registradas.</p>
-      }
-    </section>
+        @if (recientes().length) {
+          <div class="tabla-marco">
+            <table>
+              <thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Atendió</th><th class="num">Total</th></tr></thead>
+              <tbody>
+                @for (v of recientes(); track v.idVenta) {
+                  <tr>
+                    <td class="cifra">{{ v.idVenta }}</td>
+                    <td class="sin-corte">{{ fechaHora(v.fechaHora) }}</td>
+                    <td>{{ v.nombreCliente || 'Público general' }}</td>
+                    <td>{{ v.nombreEmpleado }}</td>
+                    <td class="num cifra">{{ dinero(v.totalVenta) }}</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else if (!cargando()) {
+          <app-vacio ilustracion="ticket" titulo="Todavía no hay ventas" texto="La primera venta que registres aparecerá aquí." />
+        }
+      </section>
+    } @placeholder {
+      <app-esqueleto [columnas]="5" [filas]="3" etiqueta="últimas ventas" />
+    }
   `,
   styles: `
-    section { margin-bottom: 2.25rem; }
+    section, .bloque { display: block; margin-bottom: 2.5rem; }
     .cifras {
-      display: grid; grid-template-columns: 1.3fr 1.3fr repeat(3, 1fr); gap: 0;
-      background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--r-panel);
+      display: grid; grid-template-columns: 1.3fr 1.3fr repeat(3, 1fr); gap: 0; overflow: hidden;
+      background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--r-panel);
     }
-    .cifras > * { display: grid; align-content: start; gap: 0.15rem; padding: 1rem 1.1rem; border-left: 1px solid var(--linea-suave); text-decoration: none; color: var(--tinta); }
-    .cifras > :first-child { border-left: 0; }
-    .valor { font-size: var(--t-xl); font-weight: 700; line-height: 1.1; }
+    .cifras > * { display: grid; align-content: start; gap: 0.2rem; padding: 1.2rem 1.3rem; border-left: 1px solid var(--linea-suave); text-decoration: none; color: var(--tinta); }
+    .cifras > :first-child { border-left: 0; background: var(--primario); color: #fff; }
+    .cifras > :first-child .tenue { color: #d5efe9; }
+    .valor { font-family: var(--f-titulo); font-size: var(--t-xl); font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; }
     .alerta { border-top: 4px solid transparent; }
-    .alerta span:last-child { font-weight: 700; font-size: var(--t-xs); }
-    .alerta.ambar { border-top-color: var(--ambar); } .alerta.ambar .valor { color: var(--ambar); }
-    .alerta.rojo { border-top-color: var(--rojo); } .alerta.rojo .valor { color: var(--rojo); }
-    .alerta.gris { border-top-color: #9aa7a2; }
-    .alerta.cero { border-top-color: transparent; } .alerta.cero .valor { color: var(--tinta-suave); }
-    .alerta:hover { background: var(--papel); }
+    .alerta span:last-child { font-weight: 600; font-size: var(--t-xs); }
+    .alerta { transition: background var(--rapido); }
+    .alerta.ambar { border-top-color: var(--alerta); } .alerta.ambar .valor { color: var(--alerta); }
+    .alerta.rojo { border-top-color: var(--peligro); } .alerta.rojo .valor { color: var(--peligro); }
+    .alerta.gris { border-top-color: var(--neutro); }
+    .alerta.cero { border-top-color: transparent; } .alerta.cero .valor { color: var(--tinta-2); }
+    .alerta:hover { background: var(--fondo); }
 
     .sec-cab { margin-bottom: 0.9rem; display: grid; gap: 0.2rem; }
     .sec-cab.fila { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
 
     .anaquel {
-      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(190px, 1fr);
-      overflow-x: auto; padding-bottom: 0.5rem; background: #e7eeeb; border-radius: var(--r-panel);
+      display: grid; grid-auto-flow: column; grid-auto-columns: minmax(205px, 1fr);
+      overflow-x: auto; padding-bottom: 0.5rem; background: #eaf1ef; border-radius: var(--r-panel);
       border: 1px solid var(--linea);
     }
     .repisa { display: grid; grid-template-rows: auto 1fr; border-right: 1px dashed var(--linea); min-height: 260px; }
     .repisa:last-child { border-right: 0; }
     .repisa-cab { padding: 0.75rem 0.8rem 0.5rem; display: grid; }
         .repisa-cab span { font-size: var(--t-xs); }
-    .repisa.vencida { background: repeating-linear-gradient(135deg, #f8e1df 0 10px, #f3d3d0 10px 20px); }
-    .repisa.vencida h3 { color: var(--rojo); }
+    .repisa.vencida { background: repeating-linear-gradient(135deg, #fdeae8 0 10px, #fadad7 10px 20px); }
+    .repisa.vencida h3 { color: var(--peligro); }
     .repisa-lotes {
       display: flex; flex-direction: column; justify-content: flex-end; gap: 0.5rem;
-      padding: 0.5rem 0.7rem 0.6rem; border-bottom: 8px solid #9fb2ab;
-      box-shadow: 0 6px 0 -2px #c4d2cd;
+      padding: 0.5rem 0.7rem 0.6rem; border-bottom: 8px solid #a9c7bf;
+      box-shadow: 0 6px 0 -2px #cfe0db;
     }
-    .hueco { font-size: var(--t-xs); color: var(--tinta-suave); padding: 0.5rem 0; }
+    .hueco { font-size: var(--t-xs); color: var(--tinta-2); padding: 0.5rem 0; }
 
     @media (max-width: 980px) {
       .cifras { grid-template-columns: 1fr 1fr; }

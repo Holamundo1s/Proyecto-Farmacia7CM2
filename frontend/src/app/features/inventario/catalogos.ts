@@ -1,4 +1,4 @@
-import { dinero, formatoFecha } from '../core/formato';
+import { dinero, formatoFecha } from '../../core/formato';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Fila = Record<string, any>;

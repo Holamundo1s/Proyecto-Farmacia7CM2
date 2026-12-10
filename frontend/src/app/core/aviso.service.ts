@@ -13,8 +13,8 @@ export class AvisoService {
     this.mostrar(texto, 'ok');
   }
 
-  async error(error: unknown): Promise<void> {
-    this.mostrar(typeof error === 'string' ? error : await mensajeError(error), 'error');
+  error(error: unknown): void {
+    this.mostrar(typeof error === 'string' ? error : mensajeError(error), 'error');
   }
 
   cerrar(id: number): void {

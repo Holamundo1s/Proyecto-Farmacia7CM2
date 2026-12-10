@@ -2,15 +2,17 @@ import { Component, ElementRef, computed, inject, signal, viewChild } from '@ang
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
-import { ApiService } from '../core/api.service';
-import { AuthService } from '../core/auth.service';
-import { AvisoService } from '../core/aviso.service';
-import { Cliente, Mensaje, Venta } from '../core/models';
-import { dinero, formatoFechaHora } from '../core/formato';
+import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { AvisoService } from '../../core/aviso.service';
+import { Cliente, Mensaje, Venta } from '../../core/models';
+import { dinero, formatoFechaHora } from '../../core/formato';
+import { Esqueleto } from '../../shared/componentes/esqueleto';
+import { Vacio } from '../../shared/componentes/vacio';
 
 @Component({
   selector: 'app-ventas',
-  imports: [FormsModule, RouterLink],
+  imports: [FormsModule, RouterLink, Esqueleto, Vacio],
   template: `
     <header class="cabecera">
       <div>
@@ -34,7 +36,7 @@ import { dinero, formatoFechaHora } from '../core/formato';
     }
 
     @if (cargando()) {
-      <p class="cargando">Cargando ventas…</p>
+      <app-esqueleto [columnas]="6" etiqueta="ventas" />
     } @else {
       <div class="tabla-marco">
         <table>
@@ -51,7 +53,7 @@ import { dinero, formatoFechaHora } from '../core/formato';
                 <td class="acciones"><button type="button" class="btn liso chico" (click)="abrir(v)">Ver detalle</button></td>
               </tr>
             } @empty {
-              <tr><td colspan="7" class="vacio">No hay ventas en este periodo.</td></tr>
+              <tr><td colspan="7"><app-vacio ilustracion="ticket" titulo="No hay ventas en este periodo" texto="Cambia las fechas o la búsqueda, o registra una venta nueva."><a class="btn sec" routerLink="/venta">Registrar venta</a></app-vacio></td></tr>
             }
           </tbody>
         </table>
@@ -98,14 +100,14 @@ import { dinero, formatoFechaHora } from '../core/formato';
     </dialog>
   `,
   styles: `
-    .suma { margin: -0.25rem 0 0.75rem; color: var(--tinta-suave); }
+    .suma { margin: -0.25rem 0 0.75rem; color: var(--tinta-2); }
     .suma strong { color: var(--tinta); font-size: var(--t-m); }
     .fuerte { font-weight: 700; }
     dialog.ancho { width: min(720px, calc(100vw - 2rem)); }
     dialog .dlg-cab p { margin-top: 0.3rem; font-size: var(--t-xs); }
     tfoot td { border-top: 2px solid var(--tinta); border-bottom: 0; }
     .izq { margin-right: auto; }
-    .confirmar { background: var(--rojo-claro); border-radius: var(--r-control); padding: 0.8rem 0.9rem; display: grid; gap: 0.6rem; }
+    .confirmar { background: var(--peligro-claro); border-radius: var(--r-control); padding: 0.8rem 0.9rem; display: grid; gap: 0.6rem; }
     .fila { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     @media (max-width: 600px) { .dlg-pie { flex-wrap: wrap; } }
   `,

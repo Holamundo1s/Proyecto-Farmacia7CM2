@@ -1,13 +1,15 @@
 import { Component, ElementRef, computed, inject, signal, viewChild, effect, untracked } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ApiService } from '../core/api.service';
-import { AuthService } from '../core/auth.service';
-import { AvisoService } from '../core/aviso.service';
-import { Empleado } from '../core/models';
+import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { AvisoService } from '../../core/aviso.service';
+import { Empleado } from '../../core/models';
+import { Esqueleto } from '../../shared/componentes/esqueleto';
+import { Vacio } from '../../shared/componentes/vacio';
 
 @Component({
   selector: 'app-empleados',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, Esqueleto, Vacio],
   template: `
     <header class="cabecera">
       <div>
@@ -27,7 +29,7 @@ import { Empleado } from '../core/models';
     </div>
 
     @if (cargando()) {
-      <p class="cargando">Cargando empleados…</p>
+      <app-esqueleto [columnas]="5" etiqueta="empleados" />
     } @else {
       <div class="tabla-marco">
         <table>
@@ -55,7 +57,7 @@ import { Empleado } from '../core/models';
                 }
               </tr>
             } @empty {
-              <tr><td colspan="6" class="vacio">No hay empleados {{ soloActivos() ? 'activos' : 'registrados' }}.</td></tr>
+              <tr><td colspan="6"><app-vacio [titulo]="soloActivos() ? 'No hay empleados activos' : 'No hay empleados registrados'" texto="Agrega al personal para poder registrar quién atiende cada venta.">@if (auth.esAdmin()) { <button class="btn sec" type="button" (click)="abrir()">Agregar empleado</button> }</app-vacio></td></tr>
             }
           </tbody>
         </table>
@@ -99,11 +101,11 @@ import { Empleado } from '../core/models';
     </dialog>
   `,
   styles: `
-    tr.baja { color: var(--tinta-suave); }
-    .rojo { color: var(--rojo); } .rojo:hover { background: var(--rojo-claro); }
+    tr.baja { color: var(--tinta-2); }
+    .rojo { color: var(--peligro); } .rojo:hover { background: var(--peligro-claro); }
     .mayus { text-transform: uppercase; }
     .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
-    small.falla { color: var(--rojo); }
+    small.falla { color: var(--peligro); }
     @media (max-width: 520px) { .dos { grid-template-columns: 1fr; } }
   `,
 })

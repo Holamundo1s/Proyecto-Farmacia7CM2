@@ -266,9 +266,12 @@ La API genera con OpenPDF el ticket de cada venta (media carta), el inventario p
 
 ## Frontend
 
-`frontend/` es una aplicación Angular 20 con componentes standalone, signals y formularios reactivos. Cubre todas las operaciones de la API:
+`frontend/` es una aplicación Angular 20 con componentes standalone, signals, control de flujo nuevo (`@if`, `@for`, `@defer`) y formularios reactivos. Los estilos están en SCSS con variables CSS (`src/estilos/`), con Plus Jakarta Sans para títulos e Inter para texto y cifras. El código se organiza en `core/` (servicios, modelos, guards e interceptores), `shared/` (etiqueta de lote, buscador, esqueletos de carga y estados vacíos), `layout/` y `features/` (auth, panel, ventas, inventario, personas y documentos). Un interceptor agrega el token JWT y otro centraliza los errores HTTP: traduce cada código a un mensaje claro y reintenta una vez las consultas cuando la API está despertando.
+
+Cubre todas las operaciones de la API:
 
 - Inicio de sesión, cierre por sesión vencida y menús según el rol.
+- Buscador predictivo en la barra superior (tecla `/`) que muestra precio y piezas disponibles y lleva al punto de venta.
 - Panel con las cifras del día y del mes y el anaquel de caducidades, que acomoda cada lote según el mes en que caduca.
 - Punto de venta que sugiere primero los lotes que caducan antes, arma la cuenta, registra la venta y ofrece el ticket PDF y su reenvío por correo.
 - Historial de ventas con detalle, ticket PDF, reenvío y cancelación.

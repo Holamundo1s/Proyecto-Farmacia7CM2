@@ -1,18 +1,20 @@
 import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
-import { ApiService, entregarArchivo } from '../core/api.service';
-import { AuthService } from '../core/auth.service';
-import { AvisoService } from '../core/aviso.service';
-import { Archivo, Medicamento } from '../core/models';
-import { formatoFechaHora } from '../core/formato';
+import { ApiService, entregarArchivo } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { AvisoService } from '../../core/aviso.service';
+import { Archivo, Medicamento } from '../../core/models';
+import { formatoFechaHora } from '../../core/formato';
+import { Esqueleto } from '../../shared/componentes/esqueleto';
+import { Vacio } from '../../shared/componentes/vacio';
 
 const PERMITIDOS = '.pdf,.png,.jpg,.jpeg,.webp,.txt';
 const MAX_BYTES = 10 * 1024 * 1024;
 
 @Component({
   selector: 'app-archivos',
-  imports: [FormsModule],
+  imports: [FormsModule, Esqueleto, Vacio],
   template: `
     <header class="cabecera">
       <div>
@@ -45,7 +47,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
     }
 
     @if (cargando()) {
-      <p class="cargando">Cargando archivos…</p>
+      <app-esqueleto [columnas]="6" etiqueta="archivos" />
     } @else {
       <div class="tabla-marco">
         <table>
@@ -67,7 +69,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
                 </td>
               </tr>
             } @empty {
-              <tr><td colspan="7" class="vacio">Aún no hay archivos.{{ auth.esAdmin() ? ' Sube el primero arriba.' : '' }}</td></tr>
+              <tr><td colspan="7"><app-vacio ilustracion="documento" titulo="Aún no hay archivos" [texto]="auth.esAdmin() ? 'Sube una ficha técnica, una factura o una foto de producto con el formulario de arriba.' : 'Cuando el administrador suba documentos aparecerán aquí.'" /></td></tr>
             }
           </tbody>
         </table>
@@ -86,18 +88,18 @@ const MAX_BYTES = 10 * 1024 * 1024;
   styles: `
     .subir {
       display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto; gap: 1rem; align-items: end;
-      margin-bottom: 1.5rem; padding: 1rem; background: var(--blanco); border: 1px solid var(--linea); border-radius: var(--r-panel);
+      margin-bottom: 1.5rem; padding: 1rem; background: var(--superficie); border: 1px solid var(--linea); border-radius: var(--r-panel);
     }
     .zona {
       display: grid; gap: 0.15rem; padding: 0.9rem 1rem; border: 2px dashed var(--linea); border-radius: var(--r-control);
-      cursor: pointer; background: var(--papel);
+      cursor: pointer; background: var(--fondo);
     }
-    .zona:hover, .zona:focus-within { border-color: var(--verde); }
-    .zona.lista { border-style: solid; border-color: var(--verde); background: var(--verde-claro); }
+    .zona:hover, .zona:focus-within { border-color: var(--primario); }
+    .zona.lista { border-style: solid; border-color: var(--primario); background: var(--primario-claro); }
     .zona span { font-size: var(--t-xs); }
     .fuerte { font-weight: 700; }
-    code { font-size: var(--t-xs); color: var(--tinta-suave); }
-    .rojo { color: var(--rojo); } .rojo:hover { background: var(--rojo-claro); }
+    code { font-size: var(--t-xs); color: var(--tinta-2); }
+    .rojo { color: var(--peligro); } .rojo:hover { background: var(--peligro-claro); }
     @media (max-width: 760px) { .subir { grid-template-columns: 1fr; } }
   `,
 })

@@ -2,17 +2,19 @@ import { Component, ElementRef, computed, inject, input, signal, viewChild, effe
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
-import { ApiService } from '../core/api.service';
-import { AuthService } from '../core/auth.service';
-import { AvisoService } from '../core/aviso.service';
-import { Lote, Medicamento, Proveedor } from '../core/models';
-import { diasHasta, formatoFecha, hoyIso, nombreEstado } from '../core/formato';
+import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
+import { AvisoService } from '../../core/aviso.service';
+import { Lote, Medicamento, Proveedor } from '../../core/models';
+import { diasHasta, formatoFecha, hoyIso, nombreEstado } from '../../core/formato';
+import { Esqueleto } from '../../shared/componentes/esqueleto';
+import { Vacio } from '../../shared/componentes/vacio';
 
 type Vista = 'todos' | 'por-caducar' | 'vencidos' | 'agotados';
 
 @Component({
   selector: 'app-lotes',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, Esqueleto, Vacio],
   template: `
     <header class="cabecera">
       <div>
@@ -45,7 +47,7 @@ type Vista = 'todos' | 'por-caducar' | 'vencidos' | 'agotados';
     </div>
 
     @if (cargando()) {
-      <p class="cargando">Cargando lotes…</p>
+      <app-esqueleto [columnas]="7" etiqueta="lotes" />
     } @else {
       <div class="tabla-marco">
         <table>
@@ -77,7 +79,7 @@ type Vista = 'todos' | 'por-caducar' | 'vencidos' | 'agotados';
                 }
               </tr>
             } @empty {
-              <tr><td colspan="8" class="vacio">{{ mensajeVacio() }}</td></tr>
+              <tr><td colspan="8"><app-vacio [titulo]="mensajeVacio()" /></td></tr>
             }
           </tbody>
         </table>
@@ -145,14 +147,14 @@ type Vista = 'todos' | 'por-caducar' | 'vencidos' | 'agotados';
     .dias { min-width: 180px !important; }
     .fuerte { font-weight: 700; }
     .bloque { display: block; font-size: var(--t-xs); }
-    tr.VENCIDO td:first-child { box-shadow: inset 4px 0 0 var(--rojo); }
-    tr.POR_CADUCAR td:first-child { box-shadow: inset 4px 0 0 var(--ambar); }
-    tr.AGOTADO { color: var(--tinta-suave); }
-    .rojo { color: var(--rojo); }
-    .rojo:hover { background: var(--rojo-claro); }
+    tr.VENCIDO td:first-child { box-shadow: inset 4px 0 0 var(--peligro); }
+    tr.POR_CADUCAR td:first-child { box-shadow: inset 4px 0 0 var(--alerta); }
+    tr.AGOTADO { color: var(--tinta-2); }
+    .rojo { color: var(--peligro); }
+    .rojo:hover { background: var(--peligro-claro); }
     .mayus { text-transform: uppercase; }
     .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
-    .falla { color: var(--rojo); font-weight: 700; font-size: var(--t-xs); }
+    .falla { color: var(--peligro); font-weight: 700; font-size: var(--t-xs); }
     @media (max-width: 520px) { .dos { grid-template-columns: 1fr; } }
   `,
 })
