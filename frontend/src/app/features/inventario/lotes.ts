@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, input, signal, viewChild, effect, untracked } from '@angular/core';
+import { Component, computed, inject, input, signal, viewChild, effect, untracked } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -9,21 +9,23 @@ import { Lote, Medicamento, Proveedor } from '../../core/models';
 import { diasHasta, formatoFecha, hoyIso, nombreEstado } from '../../core/formato';
 import { Esqueleto } from '../../shared/componentes/esqueleto';
 import { Vacio } from '../../shared/componentes/vacio';
+import { Dialogo } from '../../shared/componentes/dialogo';
+import { SiRol } from '../../core/si-rol';
 
 type Vista = 'todos' | 'por-caducar' | 'vencidos' | 'agotados';
 
 @Component({
   selector: 'app-lotes',
-  imports: [ReactiveFormsModule, Esqueleto, Vacio],
+  imports: [ReactiveFormsModule, Esqueleto, Vacio, Dialogo, SiRol],
   template: `
     <header class="cabecera">
       <div>
-        <h1>Lotes y caducidades</h1>
-        <p>Cada entrada de mercancía es un lote con su propia fecha de caducidad. Las ventas descuentan piezas del lote elegido.</p>
+        <h1>{{ auth.esAdmin() ? 'Lotes y caducidades' : 'Caducidades' }}</h1>
+        <p>{{ auth.esAdmin()
+          ? 'Cada entrada de mercancía es un lote con su proveedor y su fecha de caducidad. Aquí se registran, corrigen y retiran.'
+          : 'Revisa qué caduca pronto para ofrecerlo primero y aparta lo vencido del anaquel.' }}</p>
       </div>
-      @if (auth.esAdmin()) {
-        <div class="acciones"><button class="btn" type="button" (click)="abrir()">Registrar lote</button></div>
-      }
+      <div class="acciones" *siRol="'ADMIN'"><button class="btn" type="button" (click)="abrir()">Registrar lote</button></div>
     </header>
 
     <div class="filtros">
@@ -42,7 +44,7 @@ type Vista = 'todos' | 'por-caducar' | 'vencidos' | 'agotados';
       }
       <label class="campo">
         <span>Buscar</span>
-        <input type="search" [value]="busqueda()" (input)="busqueda.set($any($event.target).value)" placeholder="Producto, lote o proveedor" />
+        <input type="search" [value]="busqueda()" (input)="busqueda.set($any($event.target).value)" [placeholder]="auth.esAdmin() ? 'Producto, lote o proveedor' : 'Producto o lote'" />
       </label>
     </div>
 
@@ -53,8 +55,11 @@ type Vista = 'todos' | 'por-caducar' | 'vencidos' | 'agotados';
         <table>
           <thead>
             <tr>
-              <th>Lote</th><th>Producto</th><th>Proveedor</th><th class="num">Piezas</th>
-              <th>Ingreso</th><th>Caducidad</th><th>Estado</th>
+              <th>Lote</th><th>Producto</th>
+              @if (auth.esAdmin()) { <th>Proveedor</th> }
+              <th class="num">Piezas</th>
+              @if (auth.esAdmin()) { <th>Ingreso</th> }
+              <th>Caducidad</th><th>Estado</th>
               @if (auth.esAdmin()) { <th><span class="sr-only">Acciones</span></th> }
             </tr>
           </thead>
@@ -63,9 +68,9 @@ type Vista = 'todos' | 'por-caducar' | 'vencidos' | 'agotados';
               <tr [class]="l.estado">
                 <td class="cifra fuerte">{{ l.codigoLote }}</td>
                 <td>{{ l.nombreProducto }}</td>
-                <td>{{ l.nombreEmpresa }}</td>
+                @if (auth.esAdmin()) { <td>{{ l.nombreEmpresa }}</td> }
                 <td class="num cifra">{{ l.stockActual }}</td>
-                <td class="sin-corte">{{ fecha(l.fechaIngreso) }}</td>
+                @if (auth.esAdmin()) { <td class="sin-corte">{{ fecha(l.fechaIngreso) }}</td> }
                 <td class="sin-corte">
                   {{ fecha(l.fechaCaducidad) }}
                   <small class="tenue bloque">{{ faltan(l) }}</small>
@@ -79,69 +84,65 @@ type Vista = 'todos' | 'por-caducar' | 'vencidos' | 'agotados';
                 }
               </tr>
             } @empty {
-              <tr><td colspan="8"><app-vacio [titulo]="mensajeVacio()" /></td></tr>
+              <tr><td [attr.colspan]="auth.esAdmin() ? 8 : 5"><app-vacio [titulo]="mensajeVacio()" /></td></tr>
             }
           </tbody>
         </table>
       </div>
     }
 
-    <dialog #dlg (close)="editando.set(null)" aria-labelledby="lote-titulo">
-      <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
-        <div class="dlg-cab"><h2 id="lote-titulo">{{ editando() ? 'Editar lote ' + editando()!.codigoLote : 'Registrar lote' }}</h2></div>
-        <div class="dlg-cuerpo">
+    <app-dialogo #dlg [titulo]="editando() ? 'Editar lote ' + editando()!.codigoLote : 'Registrar lote'"
+                 subtitulo="Los datos vienen impresos en la caja y en la factura del proveedor."
+                 [ocupado]="guardando()" [sucio]="form.dirty" (cerrado)="editando.set(null)">
+      <form id="frm-lote" [formGroup]="form" (ngSubmit)="guardar()" novalidate class="formulario">
+        <label class="campo">
+          <span>Código de lote</span>
+          <input formControlName="codigoLote" maxlength="50" class="mayus" />
+          <small>El que viene impreso en la caja, por ejemplo LOTE-NAP-001.</small>
+        </label>
+        <label class="campo">
+          <span>Medicamento</span>
+          <select formControlName="idMedicamento">
+            <option [ngValue]="null">Elige un medicamento</option>
+            @for (m of medicamentos(); track m.idMedicamento) { <option [ngValue]="m.idMedicamento">{{ m.nombreProducto }} ({{ m.presentacion }})</option> }
+          </select>
+        </label>
+        <label class="campo">
+          <span>Proveedor</span>
+          <select formControlName="idProveedor">
+            <option [ngValue]="null">Elige un proveedor</option>
+            @for (p of proveedores(); track p.idProveedor) { <option [ngValue]="p.idProveedor">{{ p.nombreEmpresa }}</option> }
+          </select>
+        </label>
+        <div class="dos">
           <label class="campo">
-            <span>Código de lote</span>
-            <input formControlName="codigoLote" maxlength="50" class="mayus" />
-            <small>El que viene impreso en la caja, por ejemplo LOTE-NAP-001.</small>
+            <span>Piezas en existencia</span>
+            <input formControlName="stockActual" type="number" min="0" step="1" />
           </label>
           <label class="campo">
-            <span>Medicamento</span>
-            <select formControlName="idMedicamento">
-              <option [ngValue]="null">Elige un medicamento</option>
-              @for (m of medicamentos(); track m.idMedicamento) { <option [ngValue]="m.idMedicamento">{{ m.nombreProducto }} ({{ m.presentacion }})</option> }
-            </select>
+            <span>Fecha de ingreso (opcional)</span>
+            <input formControlName="fechaIngreso" type="date" />
           </label>
-          <label class="campo">
-            <span>Proveedor</span>
-            <select formControlName="idProveedor">
-              <option [ngValue]="null">Elige un proveedor</option>
-              @for (p of proveedores(); track p.idProveedor) { <option [ngValue]="p.idProveedor">{{ p.nombreEmpresa }}</option> }
-            </select>
-          </label>
-          <div class="dos">
-            <label class="campo">
-              <span>Piezas en existencia</span>
-              <input formControlName="stockActual" type="number" min="0" step="1" />
-            </label>
-            <label class="campo">
-              <span>Fecha de ingreso (opcional)</span>
-              <input formControlName="fechaIngreso" type="date" />
-            </label>
-          </div>
-          <label class="campo">
-            <span>Fecha de caducidad</span>
-            <input formControlName="fechaCaducidad" type="date" />
-          </label>
-          @if (form.touched && form.invalid) {
-            <p class="falla">Completa código, medicamento, proveedor, piezas (0 o más) y fecha de caducidad.</p>
-          }
         </div>
-        <div class="dlg-pie">
-          <button class="btn sec" type="button" (click)="dlg.close()">Cancelar</button>
-          <button class="btn" type="submit" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar lote' }}</button>
-        </div>
+        <label class="campo">
+          <span>Fecha de caducidad</span>
+          <input formControlName="fechaCaducidad" type="date" />
+        </label>
+        @if (intentado() && form.invalid) {
+          <p class="falla" role="alert">Completa código, medicamento, proveedor, piezas (0 o más) y fecha de caducidad.</p>
+        }
       </form>
-    </dialog>
-
-    <dialog #dlgBorrar aria-labelledby="borrar-lote">
-      <div class="dlg-cab"><h2 id="borrar-lote">¿Eliminar el lote {{ porBorrar()?.codigoLote }}?</h2></div>
-      <div class="dlg-cuerpo"><p>Sólo se pueden eliminar lotes que no aparecen en ninguna venta. Esta acción no se puede deshacer.</p></div>
-      <div class="dlg-pie">
-        <button class="btn sec" type="button" (click)="dlgBorrar.close()">Conservar</button>
-        <button class="btn peligro lleno" type="button" (click)="borrar()">Eliminar lote</button>
+      <div pie>
+        <button class="btn" type="submit" form="frm-lote" [disabled]="guardando()" [attr.aria-busy]="guardando()">{{ guardando() ? 'Guardando' : 'Guardar lote' }}</button>
       </div>
-    </dialog>
+    </app-dialogo>
+
+    <app-dialogo #dlgBorrar [titulo]="'¿Eliminar el lote ' + (porBorrar()?.codigoLote ?? '') + '?'" textoCancelar="Conservar lote" [ocupado]="borrando()">
+      <p>Sólo se pueden eliminar lotes que no aparecen en ninguna venta. Esta acción no se puede deshacer.</p>
+      <div pie>
+        <button class="btn peligro lleno" type="button" (click)="borrar()" [disabled]="borrando()" [attr.aria-busy]="borrando()">Eliminar lote</button>
+      </div>
+    </app-dialogo>
   `,
   styles: `
     .dias { min-width: 180px !important; }
@@ -153,6 +154,7 @@ type Vista = 'todos' | 'por-caducar' | 'vencidos' | 'agotados';
     .rojo { color: var(--peligro); }
     .rojo:hover { background: var(--peligro-claro); }
     .mayus { text-transform: uppercase; }
+    .formulario { display: grid; gap: 1rem; }
     .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
     .falla { color: var(--peligro); font-weight: 700; font-size: var(--t-xs); }
     @media (max-width: 520px) { .dos { grid-template-columns: 1fr; } }
@@ -169,8 +171,8 @@ export class Lotes {
   /** ?ver=por-caducar | vencidos | agotados, para llegar filtrado desde el panel. */
   readonly ver = input<string>();
 
-  private readonly dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
-  private readonly dlgBorrar = viewChild.required<ElementRef<HTMLDialogElement>>('dlgBorrar');
+  private readonly dlg = viewChild.required<Dialogo>('dlg');
+  private readonly dlgBorrar = viewChild.required<Dialogo>('dlgBorrar');
 
   protected readonly pestanas: { vista: Vista; texto: string }[] = [
     { vista: 'todos', texto: 'Todos' },
@@ -183,6 +185,9 @@ export class Lotes {
   protected readonly busqueda = signal('');
   protected readonly cargando = signal(true);
   protected readonly guardando = signal(false);
+  protected readonly borrando = signal(false);
+  /** Los errores del formulario se muestran después del primer intento de guardar. */
+  protected readonly intentado = signal(false);
   protected readonly lotes = signal<Lote[]>([]);
   protected readonly medicamentos = signal<Medicamento[]>([]);
   protected readonly proveedores = signal<Proveedor[]>([]);
@@ -193,7 +198,7 @@ export class Lotes {
     const q = this.busqueda().toLowerCase().trim();
     let l = this.lotes();
     if (this.vista() === 'agotados') l = l.filter(x => x.stockActual === 0);
-    if (q) l = l.filter(x => `${x.codigoLote} ${x.nombreProducto} ${x.nombreEmpresa}`.toLowerCase().includes(q));
+    if (q) l = l.filter(x => `${x.codigoLote} ${x.nombreProducto} ${this.auth.esAdmin() ? x.nombreEmpresa : ''}`.toLowerCase().includes(q));
     return [...l].sort((a, b) => a.fechaCaducidad.localeCompare(b.fechaCaducidad));
   });
 
@@ -222,7 +227,7 @@ export class Lotes {
       this.vista(); this.dias();
       untracked(() => this.cargar());
     });
-    forkJoin({ m: this.api.get<Medicamento[]>('/api/medicamentos'), p: this.api.get<Proveedor[]>('/api/proveedores') })
+    if (this.auth.esAdmin()) forkJoin({ m: this.api.get<Medicamento[]>('/api/medicamentos'), p: this.api.get<Proveedor[]>('/api/proveedores') })
       .subscribe({ next: r => { this.medicamentos.set(r.m); this.proveedores.set(r.p); }, error: e => this.avisos.error(e) });
   }
 
@@ -248,16 +253,17 @@ export class Lotes {
   }
 
   abrir(l?: Lote): void {
+    this.intentado.set(false);
     this.editando.set(l ?? null);
     this.form.reset(l ? {
       codigoLote: l.codigoLote, idMedicamento: l.idMedicamento, idProveedor: l.idProveedor,
       stockActual: l.stockActual, fechaIngreso: l.fechaIngreso, fechaCaducidad: l.fechaCaducidad,
     } : { codigoLote: '', idMedicamento: null, idProveedor: null, stockActual: 0, fechaIngreso: hoyIso(), fechaCaducidad: '' });
-    this.dlg().nativeElement.showModal();
+    this.dlg().abrir();
   }
 
   guardar(): void {
-    if (this.form.invalid) { this.form.markAllAsTouched(); return; }
+    if (this.form.invalid) { this.intentado.set(true); this.form.markAllAsTouched(); return; }
     const v = this.form.getRawValue();
     const cuerpo = { ...v, codigoLote: v.codigoLote!.trim().toUpperCase(), fechaIngreso: v.fechaIngreso || null };
     const l = this.editando();
@@ -265,7 +271,7 @@ export class Lotes {
     (l ? this.api.put<Lote>(`/api/lotes/${l.idLote}`, cuerpo) : this.api.post<Lote>('/api/lotes', cuerpo)).subscribe({
       next: r => {
         this.guardando.set(false);
-        this.dlg().nativeElement.close();
+        this.dlg().cerrar();
         this.avisos.ok(`Lote ${r.codigoLote} ${l ? 'actualizado' : 'registrado'}.`);
         this.cargar();
       },
@@ -275,15 +281,16 @@ export class Lotes {
 
   pedirBorrado(l: Lote): void {
     this.porBorrar.set(l);
-    this.dlgBorrar().nativeElement.showModal();
+    this.dlgBorrar().abrir();
   }
 
   borrar(): void {
     const l = this.porBorrar();
     if (!l) return;
+    this.borrando.set(true);
     this.api.delete(`/api/lotes/${l.idLote}`).subscribe({
-      next: () => { this.dlgBorrar().nativeElement.close(); this.avisos.ok(`Se eliminó el lote ${l.codigoLote}.`); this.cargar(); },
-      error: e => { this.dlgBorrar().nativeElement.close(); this.avisos.error(e); },
+      next: () => { this.borrando.set(false); this.dlgBorrar().cerrar(); this.avisos.ok(`Se eliminó el lote ${l.codigoLote}.`); this.cargar(); },
+      error: e => { this.borrando.set(false); this.dlgBorrar().cerrar(); this.avisos.error(e); },
     });
   }
 }

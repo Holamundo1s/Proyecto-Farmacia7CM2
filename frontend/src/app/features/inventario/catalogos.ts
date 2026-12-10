@@ -1,4 +1,6 @@
 import { dinero, formatoFecha } from '../../core/formato';
+import { Lote } from '../../core/models';
+import { lotesFefo, nivelStock, requiereReceta, textoNivel } from '../../core/inventario';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export type Fila = Record<string, any>;
@@ -29,6 +31,10 @@ export interface Columna {
   valor: (x: Fila) => string;
   num?: boolean;
   sello?: (x: Fila) => { clase: string; texto: string };
+  /** Segundo sello opcional en la misma celda (por ejemplo "Requiere receta"). */
+  sello2?: (x: Fila) => { clase: string; texto: string } | null;
+  /** Columna que sólo ve el administrador. */
+  soloAdmin?: boolean;
 }
 
 export interface ConfigCatalogo {
@@ -45,6 +51,11 @@ export interface ConfigCatalogo {
   campos: Campo[];
   textoBusqueda: (x: Fila) => string;
   nombre: (x: Fila) => string;
+  /** Textos para el empleado cuando la página es sólo de consulta. */
+  tituloEmpleado?: string;
+  descripcionEmpleado?: string;
+  /** Datos extra que se cruzan con cada fila (por ejemplo, existencias desde los lotes). */
+  complemento?: { ruta: string; aplicar: (filas: Fila[], extra: any[]) => Fila[] };
 }
 
 const RFC_PERSONA = '^[A-ZÑ&]{3,4}\\d{6}[A-Z0-9]{3}$';
@@ -85,11 +96,23 @@ export const CATALOGOS: Record<string, ConfigCatalogo> = {
   medicamentos: {
     titulo: 'Medicamentos', singular: 'medicamento', genero: 'el', ruta: '/api/medicamentos', id: 'idMedicamento', escritura: 'admin',
     descripcion: 'El catálogo de productos con su precio de venta. Las piezas se registran por lote.',
+    tituloEmpleado: 'Existencias y precios',
+    descripcionEmpleado: 'Lo que hay para vender: precio al público, piezas vigentes, próxima caducidad y si pide receta.',
+    complemento: {
+      ruta: '/api/lotes',
+      aplicar: (filas, lotes: Lote[]) => filas.map(m => {
+        const fefo = lotesFefo(lotes, m['idMedicamento']);
+        return { ...m, piezas: fefo.reduce((s, l) => s + l.stockActual, 0), caduca: fefo[0]?.fechaCaducidad ?? null, receta: requiereReceta(m['nombreCategoria']) };
+      }),
+    },
     columnas: [
       { titulo: 'Producto', valor: x => x['nombreProducto'] },
       { titulo: 'Presentación', valor: x => x['presentacion'] },
-      { titulo: 'Categoría', valor: x => x['nombreCategoria'] },
-      { titulo: 'Precio', valor: x => dinero(x['precio']), num: true },
+      { titulo: 'Categoría', valor: x => x['nombreCategoria'], sello2: x => (x['receta'] ? { clase: 'receta', texto: 'Requiere receta' } : null) },
+      { titulo: 'Precio al público', valor: x => dinero(x['precio']), num: true },
+      { titulo: 'Existencia', valor: x => String(x['piezas'] ?? 0),
+        sello: x => { const n = nivelStock(x['piezas'] ?? 0); return { clase: n, texto: n === 'agotado' ? textoNivel[n] : `${x['piezas']} pzas, ${n === 'bajo' ? 'stock bajo' : 'disponible'}` }; } },
+      { titulo: 'Próxima caducidad', valor: x => (x['caduca'] ? formatoFecha(x['caduca']) : 'Sin lotes vigentes') },
     ],
     campos: [
       { clave: 'nombreProducto', etiqueta: 'Nombre del producto', tipo: 'texto', requerido: true, max: 150 },
@@ -98,7 +121,7 @@ export const CATALOGOS: Record<string, ConfigCatalogo> = {
       { clave: 'idCategoria', etiqueta: 'Categoría', tipo: 'select', requerido: true,
         origen: { ruta: '/api/categorias', valor: 'idCategoria', texto: x => x['nombreCategoria'] } },
     ],
-    textoBusqueda: x => `${x['nombreProducto']} ${x['presentacion']} ${x['nombreCategoria']}`,
+    textoBusqueda: x => `${x['nombreProducto']} ${x['presentacion']} ${x['nombreCategoria']} ${x['receta'] ? 'receta' : ''}`,
     nombre: x => x['nombreProducto'],
   },
 

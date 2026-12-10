@@ -2,6 +2,7 @@ import { Component, inject, input, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { inicioDe } from '../../core/guards';
 import { mensajeError } from '../../core/api.service';
 
 @Component({
@@ -107,7 +108,7 @@ export class Login {
     this.cargando.set(true);
     const { username, password } = this.form.getRawValue();
     this.auth.login(username.trim(), password).subscribe({
-      next: () => this.router.navigate(['/panel']),
+      next: r => this.router.navigateByUrl(inicioDe(r.usuario.rol)),
       error: e => {
         this.cargando.set(false);
         this.error.set(mensajeError(e));

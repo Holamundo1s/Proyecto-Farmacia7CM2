@@ -8,13 +8,14 @@ import { Archivo, Medicamento } from '../../core/models';
 import { formatoFechaHora } from '../../core/formato';
 import { Esqueleto } from '../../shared/componentes/esqueleto';
 import { Vacio } from '../../shared/componentes/vacio';
+import { Dialogo } from '../../shared/componentes/dialogo';
 
 const PERMITIDOS = '.pdf,.png,.jpg,.jpeg,.webp,.txt';
 const MAX_BYTES = 10 * 1024 * 1024;
 
 @Component({
   selector: 'app-archivos',
-  imports: [FormsModule, Esqueleto, Vacio],
+  imports: [FormsModule, Esqueleto, Vacio, Dialogo],
   template: `
     <header class="cabecera">
       <div>
@@ -76,14 +77,12 @@ const MAX_BYTES = 10 * 1024 * 1024;
       </div>
     }
 
-    <dialog #dlgBorrar aria-labelledby="borrar-arch">
-      <div class="dlg-cab"><h2 id="borrar-arch">¿Eliminar {{ porBorrar()?.nombreOriginal }}?</h2></div>
-      <div class="dlg-cuerpo"><p>El archivo se borra de la base de datos y no se puede recuperar.</p></div>
-      <div class="dlg-pie">
-        <button class="btn sec" type="button" (click)="dlgBorrar.close()">Conservar</button>
-        <button class="btn peligro lleno" type="button" (click)="borrar()">Eliminar archivo</button>
+    <app-dialogo #dlgBorrar [titulo]="'¿Eliminar ' + (porBorrar()?.nombreOriginal ?? '') + '?'" textoCancelar="Conservar" [ocupado]="borrando()">
+      <p>El archivo se borra de la base de datos y no se puede recuperar.</p>
+      <div pie>
+        <button class="btn peligro lleno" type="button" (click)="borrar()" [disabled]="borrando()" [attr.aria-busy]="borrando()">Eliminar archivo</button>
       </div>
-    </dialog>
+    </app-dialogo>
   `,
   styles: `
     .subir {
@@ -110,7 +109,8 @@ export class Archivos {
   protected readonly permitidos = PERMITIDOS;
   protected readonly fechaHora = formatoFechaHora;
   private readonly entrada = viewChild<ElementRef<HTMLInputElement>>('entrada');
-  private readonly dlgBorrar = viewChild.required<ElementRef<HTMLDialogElement>>('dlgBorrar');
+  private readonly dlgBorrar = viewChild.required<Dialogo>('dlgBorrar');
+  protected readonly borrando = signal(false);
 
   protected readonly cargando = signal(true);
   protected readonly subiendo = signal(false);
@@ -186,15 +186,16 @@ export class Archivos {
 
   pedirBorrado(a: Archivo): void {
     this.porBorrar.set(a);
-    this.dlgBorrar().nativeElement.showModal();
+    this.dlgBorrar().abrir();
   }
 
   borrar(): void {
     const a = this.porBorrar();
     if (!a) return;
+    this.borrando.set(true);
     this.api.delete(`/api/archivos/${a.idArchivo}`).subscribe({
-      next: () => { this.dlgBorrar().nativeElement.close(); this.avisos.ok(`Se eliminó ${a.nombreOriginal}.`); this.cargar(); },
-      error: e => { this.dlgBorrar().nativeElement.close(); this.avisos.error(e); },
+      next: () => { this.borrando.set(false); this.dlgBorrar().cerrar(); this.avisos.ok(`Se eliminó ${a.nombreOriginal}.`); this.cargar(); },
+      error: e => { this.borrando.set(false); this.dlgBorrar().cerrar(); this.avisos.error(e); },
     });
   }
 }

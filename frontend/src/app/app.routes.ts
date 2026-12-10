@@ -1,28 +1,39 @@
+import { inject } from '@angular/core';
 import { Routes } from '@angular/router';
-import { adminGuard, authGuard, invitadoGuard } from './core/guards';
+import { AuthService } from './core/auth.service';
+import { authGuard, inicioDe, invitadoGuard, rolGuard } from './core/guards';
+import { Rol } from './core/models';
 import { CATALOGOS } from './features/inventario/catalogos';
 
+const ADMIN: Rol[] = ['ADMIN'];
+const TODOS: Rol[] = ['ADMIN', 'EMPLEADO'];
+const t = (pagina: string) => `${pagina} | Farmacia 7CM2`;
+
 export const routes: Routes = [
-  { path: 'login', canActivate: [invitadoGuard], title: 'Entrar | Farmacia 7CM2', loadComponent: () => import('./features/auth/login').then(m => m.Login) },
+  { path: 'login', canActivate: [invitadoGuard], title: t('Entrar'), loadComponent: () => import('./features/auth/login').then(m => m.Login) },
   {
     path: '',
     canActivate: [authGuard],
+    canActivateChild: [rolGuard],
     loadComponent: () => import('./layout/shell').then(m => m.Shell),
     children: [
-      { path: '', pathMatch: 'full', redirectTo: 'panel' },
-      { path: 'panel', title: 'Panel | Farmacia 7CM2', loadComponent: () => import('./features/panel/panel').then(m => m.Panel) },
-      { path: 'venta', title: 'Punto de venta | Farmacia 7CM2', loadComponent: () => import('./features/ventas/punto-venta').then(m => m.PuntoVenta) },
-      { path: 'ventas', title: 'Ventas | Farmacia 7CM2', loadComponent: () => import('./features/ventas/ventas').then(m => m.Ventas) },
-      { path: 'lotes', title: 'Lotes | Farmacia 7CM2', loadComponent: () => import('./features/inventario/lotes').then(m => m.Lotes) },
-      { path: 'medicamentos', title: 'Medicamentos | Farmacia 7CM2', data: { catalogo: CATALOGOS['medicamentos'] }, loadComponent: () => import('./features/inventario/catalogo').then(m => m.Catalogo) },
-      { path: 'categorias', title: 'Categorías | Farmacia 7CM2', data: { catalogo: CATALOGOS['categorias'] }, loadComponent: () => import('./features/inventario/catalogo').then(m => m.Catalogo) },
-      { path: 'proveedores', title: 'Proveedores | Farmacia 7CM2', data: { catalogo: CATALOGOS['proveedores'] }, loadComponent: () => import('./features/inventario/catalogo').then(m => m.Catalogo) },
-      { path: 'clientes', title: 'Clientes | Farmacia 7CM2', data: { catalogo: CATALOGOS['clientes'] }, loadComponent: () => import('./features/inventario/catalogo').then(m => m.Catalogo) },
-      { path: 'empleados', title: 'Empleados | Farmacia 7CM2', loadComponent: () => import('./features/personas/empleados').then(m => m.Empleados) },
-      { path: 'usuarios', title: 'Usuarios | Farmacia 7CM2', canActivate: [adminGuard], data: { catalogo: CATALOGOS['usuarios'] }, loadComponent: () => import('./features/inventario/catalogo').then(m => m.Catalogo) },
-      { path: 'archivos', title: 'Archivos | Farmacia 7CM2', loadComponent: () => import('./features/documentos/archivos').then(m => m.Archivos) },
-      { path: 'reportes', title: 'Reportes | Farmacia 7CM2', loadComponent: () => import('./features/documentos/reportes').then(m => m.Reportes) },
-      { path: 'correo', title: 'Correo de prueba | Farmacia 7CM2', canActivate: [adminGuard], loadComponent: () => import('./features/documentos/correo').then(m => m.Correo) },
+      // Cada rol empieza en su pantalla: el empleado en el mostrador, el administrador en el panel.
+      { path: '', pathMatch: 'full', redirectTo: () => inicioDe(inject(AuthService).rol()) },
+      // Operación diaria: administrador y empleado (cada pantalla se adapta al rol).
+      { path: 'panel', title: t('Panel'), data: { roles: TODOS }, loadComponent: () => import('./features/panel/panel').then(m => m.Panel) },
+      { path: 'venta', title: t('Mostrador'), data: { roles: TODOS }, loadComponent: () => import('./features/ventas/punto-venta').then(m => m.PuntoVenta) },
+      { path: 'ventas', title: t('Ventas'), data: { roles: TODOS }, loadComponent: () => import('./features/ventas/ventas').then(m => m.Ventas) },
+      { path: 'lotes', title: t('Lotes'), data: { roles: TODOS }, loadComponent: () => import('./features/inventario/lotes').then(m => m.Lotes) },
+      { path: 'medicamentos', title: t('Medicamentos'), data: { roles: TODOS, catalogo: CATALOGOS['medicamentos'] }, loadComponent: () => import('./features/inventario/catalogo').then(m => m.Catalogo) },
+      { path: 'clientes', title: t('Clientes'), data: { roles: TODOS, catalogo: CATALOGOS['clientes'] }, loadComponent: () => import('./features/inventario/catalogo').then(m => m.Catalogo) },
+      // Gestión: sólo administrador.
+      { path: 'categorias', title: t('Categorías'), data: { roles: ADMIN, catalogo: CATALOGOS['categorias'] }, loadComponent: () => import('./features/inventario/catalogo').then(m => m.Catalogo) },
+      { path: 'proveedores', title: t('Proveedores'), data: { roles: ADMIN, catalogo: CATALOGOS['proveedores'] }, loadComponent: () => import('./features/inventario/catalogo').then(m => m.Catalogo) },
+      { path: 'empleados', title: t('Empleados'), data: { roles: ADMIN }, loadComponent: () => import('./features/personas/empleados').then(m => m.Empleados) },
+      { path: 'usuarios', title: t('Usuarios'), data: { roles: ADMIN, catalogo: CATALOGOS['usuarios'] }, loadComponent: () => import('./features/inventario/catalogo').then(m => m.Catalogo) },
+      { path: 'archivos', title: t('Archivos'), data: { roles: ADMIN }, loadComponent: () => import('./features/documentos/archivos').then(m => m.Archivos) },
+      { path: 'reportes', title: t('Reportes'), data: { roles: ADMIN }, loadComponent: () => import('./features/documentos/reportes').then(m => m.Reportes) },
+      { path: 'correo', title: t('Correo de prueba'), data: { roles: ADMIN }, loadComponent: () => import('./features/documentos/correo').then(m => m.Correo) },
     ],
   },
   { path: '**', redirectTo: '' },

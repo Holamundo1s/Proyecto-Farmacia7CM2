@@ -268,15 +268,22 @@ La API genera con OpenPDF el ticket de cada venta (media carta), el inventario p
 
 `frontend/` es una aplicación Angular 20 con componentes standalone, signals, control de flujo nuevo (`@if`, `@for`, `@defer`) y formularios reactivos. Los estilos están en SCSS con variables CSS (`src/estilos/`), con Plus Jakarta Sans para títulos e Inter para texto y cifras. El código se organiza en `core/` (servicios, modelos, guards e interceptores), `shared/` (etiqueta de lote, buscador, esqueletos de carga y estados vacíos), `layout/` y `features/` (auth, panel, ventas, inventario, personas y documentos). Un interceptor agrega el token JWT y otro centraliza los errores HTTP: traduce cada código a un mensaje claro y reintenta una vez las consultas cuando la API está despertando.
 
-Cubre todas las operaciones de la API:
+Cubre todas las operaciones de la API, con una interfaz distinta para cada rol:
 
-- Inicio de sesión, cierre por sesión vencida y menús según el rol.
+| | Administrador (modo administrador) | Empleado (modo mostrador) |
+|---|---|---|
+| Inicio | Panel del negocio: ingresos del día y del mes, ticket promedio, lo más vendido del mes, productos por surtir y anaquel de caducidades | Punto de venta |
+| Ventas | Historial completo, ticket PDF, reenvío por correo y cancelación | Tickets del día, ticket PDF y reenvío |
+| Inventario | Alta, edición y baja de lotes, medicamentos, categorías y proveedores | Consulta de existencias, precio al público, caducidad y si requiere receta (sin proveedor ni acciones de borrado) |
+| Personas y sistema | Clientes, empleados, usuarios y roles, archivos, reportes PDF, correo de prueba y Swagger | Clientes |
+
+- **Permisos:** `rolGuard` lee `data.roles` de cada ruta y regresa a la pantalla de inicio del rol si no tiene acceso; la directiva `*siRol` y los signals `esAdmin()`/`rol()` de `AuthService` muestran u ocultan botones y columnas. El backend aplica las mismas reglas con Spring Security.
+- **Punto de venta:** carrito con signals (`CarritoService`) que admite varios medicamentos, valida el stock en cada cambio y reparte las piezas entre lotes del que caduca antes al que caduca después (FEFO). Búsqueda por nombre, presentación, categoría o código de lote, con flechas y Enter. Los antibióticos piden marcar la receta antes de cobrar. Muestra subtotal, IVA (tasa 0 % en medicamentos), total, forma de pago y cambio.
+- **Ventanas emergentes:** todas usan el componente `app-dialogo`: tache y botón Cancelar, cierre con Escape o clic fuera (bloqueado mientras hay una petición en curso), confirmación si el formulario tiene cambios, animación de entrada y salida y bloqueo del scroll de fondo.
+- **Avisos y carga:** etiquetas de stock disponible, stock bajo, agotado y requiere receta; esqueletos de carga; botones con indicador mientras guardan; avisos al agregar a la cuenta y al completar una venta.
 - Buscador predictivo en la barra superior (tecla `/`) que muestra precio y piezas disponibles y lleva al punto de venta.
-- Panel con las cifras del día y del mes y el anaquel de caducidades, que acomoda cada lote según el mes en que caduca.
-- Punto de venta que sugiere primero los lotes que caducan antes, arma la cuenta, registra la venta y ofrece el ticket PDF y su reenvío por correo.
-- Historial de ventas con detalle, ticket PDF, reenvío y cancelación.
-- Lotes con filtros por caducar, vencidos y agotados; medicamentos, categorías, proveedores, clientes, empleados (baja y reactivación) y usuarios.
-- Archivos (subida, descarga y eliminación), reportes PDF, correo de prueba y enlace a la documentación Swagger.
+
+La forma de pago, el efectivo recibido y la marca de receta se usan sólo en el mostrador: la base de datos no tiene columnas para guardarlos. La regla de receta se deriva de la categoría Antibióticos.
 
 Requiere Node.js 20 o posterior. Con la API corriendo en `http://localhost:8080`:
 

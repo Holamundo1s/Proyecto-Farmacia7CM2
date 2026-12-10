@@ -3,7 +3,7 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { Observable, tap } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { LoginResponse, Usuario } from './models';
+import { LoginResponse, Rol, Usuario } from './models';
 
 const CLAVE = 'farmacia.sesion';
 
@@ -17,8 +17,16 @@ export class AuthService {
   private readonly sesion = signal<Sesion | null>(this.leer());
 
   readonly usuario = computed(() => this.sesion()?.usuario ?? null);
-  readonly esAdmin = computed(() => this.usuario()?.rol === 'ADMIN');
+  readonly rol = computed<Rol | null>(() => this.usuario()?.rol ?? null);
+  readonly esAdmin = computed(() => this.rol() === 'ADMIN');
+  readonly esEmpleado = computed(() => this.rol() === 'EMPLEADO');
   readonly autenticado = computed(() => this.sesion() !== null);
+
+  /** true si la sesión tiene alguno de los roles indicados. */
+  tieneRol(...roles: Rol[]): boolean {
+    const r = this.rol();
+    return r !== null && roles.includes(r);
+  }
 
   get token(): string | null {
     const s = this.sesion();

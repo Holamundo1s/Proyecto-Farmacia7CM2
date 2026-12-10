@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule, ValidatorFn, Validators } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { forkJoin, of } from 'rxjs';
@@ -8,16 +8,17 @@ import { AvisoService } from '../../core/aviso.service';
 import { Campo, ConfigCatalogo, Fila, Opcion } from './catalogos';
 import { Esqueleto } from '../../shared/componentes/esqueleto';
 import { Vacio } from '../../shared/componentes/vacio';
+import { Dialogo } from '../../shared/componentes/dialogo';
 
 /** Página de alta, consulta, edición y baja para los catálogos sencillos. */
 @Component({
   selector: 'app-catalogo',
-  imports: [ReactiveFormsModule, Esqueleto, Vacio],
+  imports: [ReactiveFormsModule, Esqueleto, Vacio, Dialogo],
   template: `
     <header class="cabecera">
       <div>
-        <h1>{{ c.titulo }}</h1>
-        <p>{{ c.descripcion }}</p>
+        <h1>{{ titulo() }}</h1>
+        <p>{{ descripcion() }}</p>
       </div>
       @if (puedeEscribir()) {
         <div class="acciones"><button class="btn" type="button" (click)="abrir()">Agregar {{ c.singular }}</button></div>
@@ -33,10 +34,10 @@ import { Vacio } from '../../shared/componentes/vacio';
     </div>
 
     @if (cargando()) {
-      <app-esqueleto [columnas]="c.columnas.length" [etiqueta]="c.titulo.toLowerCase()" />
+      <app-esqueleto [columnas]="columnas().length" [etiqueta]="titulo().toLowerCase()" />
     } @else if (filas().length === 0) {
       <div class="tabla-marco">
-        <app-vacio [titulo]="'Todavía no hay ' + c.titulo.toLowerCase()" [texto]="c.descripcion">
+        <app-vacio [titulo]="'Todavía no hay ' + c.titulo.toLowerCase()" [texto]="descripcion()">
           @if (puedeEscribir()) { <button class="btn" type="button" (click)="abrir()">Agregar {{ c.singular }}</button> }
         </app-vacio>
       </div>
@@ -45,14 +46,14 @@ import { Vacio } from '../../shared/componentes/vacio';
         <table>
           <thead>
             <tr>
-              @for (col of c.columnas; track col.titulo) { <th [class.num]="col.num">{{ col.titulo }}</th> }
+              @for (col of columnas(); track col.titulo) { <th [class.num]="col.num">{{ col.titulo }}</th> }
               @if (puedeEscribir()) { <th><span class="sr-only">Acciones</span></th> }
             </tr>
           </thead>
           <tbody>
             @for (f of visibles(); track f[c.id]) {
               <tr>
-                @for (col of c.columnas; track col.titulo) {
+                @for (col of columnas(); track col.titulo) {
                   <td [class.num]="col.num" [class.cifra]="col.num">
                     @if (col.sello) {
                       @let s = col.sello(f);
@@ -60,6 +61,7 @@ import { Vacio } from '../../shared/componentes/vacio';
                     } @else {
                       {{ col.valor(f) }}
                     }
+                    @if (col.sello2 && col.sello2(f); as s2) { <span class="sello {{ s2.clase }} segundo">{{ s2.texto }}</span> }
                   </td>
                 }
                 @if (puedeEscribir()) {
@@ -72,80 +74,73 @@ import { Vacio } from '../../shared/componentes/vacio';
                 }
               </tr>
             } @empty {
-              <tr><td [attr.colspan]="c.columnas.length + 1"><app-vacio ilustracion="busqueda" [titulo]="'Nada coincide con “' + busqueda() + '”'" texto="Revisa la ortografía o busca con menos palabras." /></td></tr>
+              <tr><td [attr.colspan]="columnas().length + 1"><app-vacio ilustracion="busqueda" [titulo]="'Nada coincide con “' + busqueda() + '”'" texto="Revisa la ortografía o busca con menos palabras." /></td></tr>
             }
           </tbody>
         </table>
       </div>
     }
 
-    <dialog #dlg (close)="editando.set(null)" aria-labelledby="dlg-titulo">
-      <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
-        <div class="dlg-cab">
-          <h2 id="dlg-titulo">{{ editando() ? 'Editar ' + c.singular : 'Agregar ' + c.singular }}</h2>
-        </div>
-        <div class="dlg-cuerpo">
-          @for (campo of c.campos; track campo.clave) {
-            @let ctrl = form.controls[campo.clave];
-            @switch (campo.tipo) {
-              @case ('check') {
-                <label class="check"><input type="checkbox" [formControlName]="campo.clave" /> {{ campo.etiqueta }}</label>
-              }
-              @case ('select') {
-                <label class="campo">
-                  <span>{{ campo.etiqueta }}{{ esRequerido(campo) ? '' : ' (opcional)' }}</span>
-                  <select [formControlName]="campo.clave">
-                    <option [ngValue]="null">{{ esRequerido(campo) ? 'Elige una opción' : 'Ninguno' }}</option>
-                    @for (o of opciones()[campo.clave] ?? []; track o.valor) { <option [ngValue]="o.valor">{{ o.texto }}</option> }
-                  </select>
-                  @if (campo.ayuda) { <small>{{ campo.ayuda }}</small> }
-                </label>
-              }
-              @case ('area') {
-                <label class="campo">
-                  <span>{{ campo.etiqueta }}{{ esRequerido(campo) ? '' : ' (opcional)' }}</span>
-                  <textarea [formControlName]="campo.clave" [attr.maxlength]="campo.max"></textarea>
-                </label>
-              }
-              @default {
-                <label class="campo">
-                  <span>{{ campo.etiqueta }}{{ esRequerido(campo) ? '' : ' (opcional)' }}</span>
-                  <input [formControlName]="campo.clave" [type]="tipoInput(campo)" [attr.maxlength]="campo.max"
-                         [attr.step]="campo.tipo === 'dinero' ? '0.01' : null" [attr.min]="campo.tipo === 'dinero' ? '0.01' : null"
-                         [attr.autocomplete]="campo.autocompletar ?? null" [class.mayus]="campo.mayusculas" />
-                  @if (ctrl.invalid && ctrl.touched) {
-                    <small class="falla">{{ mensajeCampo(campo) }}</small>
-                  } @else if (campo.ayuda) {
-                    <small>{{ campo.ayuda }}</small>
-                  }
-                </label>
-              }
+    <app-dialogo #dlg [titulo]="editando() ? 'Editar ' + c.singular : 'Agregar ' + c.singular" [ocupado]="guardando()" [sucio]="form.dirty" (cerrado)="editando.set(null)">
+      <form [id]="'frm-' + c.id" [formGroup]="form" (ngSubmit)="guardar()" novalidate class="formulario">
+        @for (campo of c.campos; track campo.clave) {
+          @let ctrl = form.controls[campo.clave];
+          @switch (campo.tipo) {
+            @case ('check') {
+              <label class="check"><input type="checkbox" [formControlName]="campo.clave" /> {{ campo.etiqueta }}</label>
+            }
+            @case ('select') {
+              <label class="campo">
+                <span>{{ campo.etiqueta }}{{ esRequerido(campo) ? '' : ' (opcional)' }}</span>
+                <select [formControlName]="campo.clave">
+                  <option [ngValue]="null">{{ esRequerido(campo) ? 'Elige una opción' : 'Ninguno' }}</option>
+                  @for (o of opciones()[campo.clave] ?? []; track o.valor) { <option [ngValue]="o.valor">{{ o.texto }}</option> }
+                </select>
+                @if (ctrl.invalid && ctrl.touched) { <small class="falla">{{ mensajeCampo(campo) }}</small> }
+                @else if (campo.ayuda) { <small>{{ campo.ayuda }}</small> }
+              </label>
+            }
+            @case ('area') {
+              <label class="campo">
+                <span>{{ campo.etiqueta }}{{ esRequerido(campo) ? '' : ' (opcional)' }}</span>
+                <textarea [formControlName]="campo.clave" [attr.maxlength]="campo.max"></textarea>
+              </label>
+            }
+            @default {
+              <label class="campo">
+                <span>{{ campo.etiqueta }}{{ esRequerido(campo) ? '' : ' (opcional)' }}</span>
+                <input [formControlName]="campo.clave" [type]="tipoInput(campo)" [attr.maxlength]="campo.max"
+                       [attr.step]="campo.tipo === 'dinero' ? '0.01' : null" [attr.min]="campo.tipo === 'dinero' ? '0.01' : null"
+                       [attr.autocomplete]="campo.autocompletar ?? null" [class.mayus]="campo.mayusculas" />
+                @if (ctrl.invalid && ctrl.touched) {
+                  <small class="falla">{{ mensajeCampo(campo) }}</small>
+                } @else if (campo.ayuda) {
+                  <small>{{ campo.ayuda }}</small>
+                }
+              </label>
             }
           }
-        </div>
-        <div class="dlg-pie">
-          <button class="btn sec" type="button" (click)="dlg.close()">Cancelar</button>
-          <button class="btn" type="submit" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
-        </div>
+        }
       </form>
-    </dialog>
+      <div pie>
+        <button class="btn" type="submit" [attr.form]="'frm-' + c.id" [disabled]="guardando()" [attr.aria-busy]="guardando()">{{ guardando() ? 'Guardando' : 'Guardar' }}</button>
+      </div>
+    </app-dialogo>
 
-    <dialog #dlgBorrar aria-labelledby="borrar-titulo">
-      <div class="dlg-cab"><h2 id="borrar-titulo">¿Eliminar {{ c.genero }} {{ c.singular }}?</h2></div>
-      <div class="dlg-cuerpo">
-        <p>Se eliminará <strong>{{ porBorrar() ? c.nombre(porBorrar()!) : '' }}</strong>. Esta acción no se puede deshacer.</p>
+    <app-dialogo #dlgBorrar [titulo]="'¿Eliminar ' + c.genero + ' ' + c.singular + '?'" textoCancelar="Conservar" [ocupado]="borrando()">
+      <p>Se eliminará <strong>{{ porBorrar() ? c.nombre(porBorrar()!) : '' }}</strong>. Esta acción no se puede deshacer.</p>
+      <div pie>
+        <button class="btn peligro lleno" type="button" (click)="borrar()" [disabled]="borrando()" [attr.aria-busy]="borrando()">Eliminar</button>
       </div>
-      <div class="dlg-pie">
-        <button class="btn sec" type="button" (click)="dlgBorrar.close()">Conservar</button>
-        <button class="btn peligro lleno" type="button" (click)="borrar()">Eliminar</button>
-      </div>
-    </dialog>
+    </app-dialogo>
   `,
   styles: `
     .cuenta { padding-bottom: 0.55rem; }
     .rojo { color: var(--peligro); }
     .rojo:hover { background: var(--peligro-claro); }
     .mayus { text-transform: uppercase; }
+    .formulario { display: grid; gap: 1rem; }
+    .segundo { margin-left: 0.4rem; }
   `,
 })
 export class Catalogo {
@@ -154,11 +149,12 @@ export class Catalogo {
   protected readonly auth = inject(AuthService);
   protected readonly c: ConfigCatalogo = inject(ActivatedRoute).snapshot.data['catalogo'];
 
-  private readonly dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
-  private readonly dlgBorrar = viewChild.required<ElementRef<HTMLDialogElement>>('dlgBorrar');
+  private readonly dlg = viewChild.required<Dialogo>('dlg');
+  private readonly dlgBorrar = viewChild.required<Dialogo>('dlgBorrar');
 
   protected readonly cargando = signal(true);
   protected readonly guardando = signal(false);
+  protected readonly borrando = signal(false);
   protected readonly filas = signal<Fila[]>([]);
   protected readonly busqueda = signal('');
   protected readonly editando = signal<Fila | null>(null);
@@ -166,6 +162,9 @@ export class Catalogo {
   protected readonly opciones = signal<Partial<Record<string, Opcion[]>>>({});
 
   protected readonly puedeEscribir = computed(() => this.c.escritura === 'todos' || this.auth.esAdmin());
+  protected readonly columnas = computed(() => this.c.columnas.filter(col => !col.soloAdmin || this.auth.esAdmin()));
+  protected readonly titulo = computed(() => (!this.auth.esAdmin() && this.c.tituloEmpleado) || this.c.titulo);
+  protected readonly descripcion = computed(() => (!this.auth.esAdmin() && this.c.descripcionEmpleado) || this.c.descripcion);
   protected readonly visibles = computed(() => {
     const q = normalizar(this.busqueda());
     return q ? this.filas().filter(f => normalizar(this.c.textoBusqueda(f)).includes(q)) : this.filas();
@@ -187,8 +186,9 @@ export class Catalogo {
   }
 
   cargar(): void {
-    this.api.get<Fila[]>(this.c.ruta).subscribe({
-      next: f => { this.filas.set(f); this.cargando.set(false); },
+    const extra = this.c.complemento;
+    forkJoin({ filas: this.api.get<Fila[]>(this.c.ruta), extra: extra ? this.api.get<Fila[]>(extra.ruta) : of(null) }).subscribe({
+      next: r => { this.filas.set(extra && r.extra ? extra.aplicar(r.filas, r.extra) : r.filas); this.cargando.set(false); },
       error: e => { this.cargando.set(false); this.avisos.error(e); },
     });
   }
@@ -202,7 +202,8 @@ export class Catalogo {
       ctrl.setValue(fila ? (campo.tipo === 'clave' ? null : fila[campo.clave] ?? null) : campo.inicial ?? (campo.tipo === 'check' ? false : null));
       ctrl.updateValueAndValidity();
     }
-    this.dlg().nativeElement.showModal();
+    this.form.markAsPristine();
+    this.dlg().abrir();
   }
 
   guardar(): void {
@@ -227,7 +228,7 @@ export class Catalogo {
     peticion.subscribe({
       next: r => {
         this.guardando.set(false);
-        this.dlg().nativeElement.close();
+        this.dlg().cerrar();
         this.avisos.ok(`${capital(this.c.singular)} ${this.c.nombre(r)} ${fila ? 'actualizad' : 'agregad'}${this.c.genero === 'la' ? 'a' : 'o'}.`);
         this.cargar();
       },
@@ -237,19 +238,21 @@ export class Catalogo {
 
   pedirBorrado(fila: Fila): void {
     this.porBorrar.set(fila);
-    this.dlgBorrar().nativeElement.showModal();
+    this.dlgBorrar().abrir();
   }
 
   borrar(): void {
     const fila = this.porBorrar();
     if (!fila) return;
+    this.borrando.set(true);
     this.api.delete(`${this.c.ruta}/${fila[this.c.id]}`).subscribe({
       next: () => {
-        this.dlgBorrar().nativeElement.close();
+        this.borrando.set(false);
+        this.dlgBorrar().cerrar();
         this.avisos.ok(`Se eliminó ${this.c.nombre(fila)}.`);
         this.cargar();
       },
-      error: e => { this.dlgBorrar().nativeElement.close(); this.avisos.error(e); },
+      error: e => { this.borrando.set(false); this.dlgBorrar().cerrar(); this.avisos.error(e); },
     });
   }
 

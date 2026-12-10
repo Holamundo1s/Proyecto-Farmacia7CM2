@@ -16,7 +16,7 @@
 // Tablas
 .tabla-marco {
   overflow-x: auto; background: var(--superficie);
-  border: 1px solid var(--linea); border-radius: var(--r-panel);
+  border: 1px solid var(--linea); border-radius: var(--r-panel); box-shadow: var(--sombra-1);
 }
 table { width: 100%; border-collapse: collapse; }
 th {
@@ -27,7 +27,8 @@ th {
 td { padding: 0.8rem 1rem; border-bottom: 1px solid var(--linea-suave); vertical-align: middle; }
 tbody tr:last-child td { border-bottom: 0; }
 tbody tr { transition: background var(--rapido); }
-tbody tr:hover { background: #f7faf9; }
+tbody tr:hover { background: #f3f8f6; }
+tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--primario); }
 td.acciones { text-align: right; white-space: nowrap; }
 td.sin-corte, td.cifra { white-space: nowrap; }
 

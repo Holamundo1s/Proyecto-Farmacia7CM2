@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, signal, viewChild, effect, untracked } from '@angular/core';
+import { Component, computed, inject, signal, viewChild, effect, untracked } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
@@ -6,10 +6,11 @@ import { AvisoService } from '../../core/aviso.service';
 import { Empleado } from '../../core/models';
 import { Esqueleto } from '../../shared/componentes/esqueleto';
 import { Vacio } from '../../shared/componentes/vacio';
+import { Dialogo } from '../../shared/componentes/dialogo';
 
 @Component({
   selector: 'app-empleados',
-  imports: [ReactiveFormsModule, Esqueleto, Vacio],
+  imports: [ReactiveFormsModule, Esqueleto, Vacio, Dialogo],
   template: `
     <header class="cabecera">
       <div>
@@ -64,10 +65,8 @@ import { Vacio } from '../../shared/componentes/vacio';
       </div>
     }
 
-    <dialog #dlg (close)="editando.set(null)" aria-labelledby="emp-titulo">
-      <form [formGroup]="form" (ngSubmit)="guardar()" novalidate>
-        <div class="dlg-cab"><h2 id="emp-titulo">{{ editando() ? 'Editar empleado' : 'Agregar empleado' }}</h2></div>
-        <div class="dlg-cuerpo">
+    <app-dialogo #dlg [titulo]="editando() ? 'Editar empleado' : 'Agregar empleado'" [ocupado]="guardando()" [sucio]="form.dirty" (cerrado)="editando.set(null)">
+      <form id="frm-emp" [formGroup]="form" (ngSubmit)="guardar()" novalidate class="formulario">
           <div class="dos">
             <label class="campo"><span>Nombre</span><input formControlName="nombre" maxlength="80" autocomplete="off" /></label>
             <label class="campo"><span>Apellidos</span><input formControlName="apellidos" maxlength="80" autocomplete="off" /></label>
@@ -83,27 +82,24 @@ import { Vacio } from '../../shared/componentes/vacio';
             <input formControlName="telefono" inputmode="numeric" maxlength="15" autocomplete="off" />
             <small [class.falla]="form.controls.telefono.invalid && form.controls.telefono.touched">Sólo números, de 10 a 15 dígitos.</small>
           </label>
-        </div>
-        <div class="dlg-pie">
-          <button class="btn sec" type="button" (click)="dlg.close()">Cancelar</button>
-          <button class="btn" type="submit" [disabled]="guardando()">{{ guardando() ? 'Guardando…' : 'Guardar' }}</button>
-        </div>
-      </form>
-    </dialog>
-
-    <dialog #dlgBaja aria-labelledby="baja-titulo">
-      <div class="dlg-cab"><h2 id="baja-titulo">¿Dar de baja a {{ porBaja()?.nombre }}?</h2></div>
-      <div class="dlg-cuerpo"><p>Ya no aparecerá para registrar ventas. Sus ventas anteriores se conservan y puedes reactivarlo cuando quieras.</p></div>
-      <div class="dlg-pie">
-        <button class="btn sec" type="button" (click)="dlgBaja.close()">Cancelar</button>
-        <button class="btn peligro lleno" type="button" (click)="darBaja()">Dar de baja</button>
+        </form>
+      <div pie>
+        <button class="btn" type="submit" form="frm-emp" [disabled]="guardando()" [attr.aria-busy]="guardando()">{{ guardando() ? 'Guardando' : 'Guardar' }}</button>
       </div>
-    </dialog>
+    </app-dialogo>
+
+    <app-dialogo #dlgBaja [titulo]="'¿Dar de baja a ' + (porBaja()?.nombre ?? '') + '?'" [ocupado]="dandoBaja()">
+      <p>Ya no aparecerá para registrar ventas. Sus ventas anteriores se conservan y puedes reactivarlo cuando quieras.</p>
+      <div pie>
+        <button class="btn peligro lleno" type="button" (click)="darBaja()" [disabled]="dandoBaja()" [attr.aria-busy]="dandoBaja()">Dar de baja</button>
+      </div>
+    </app-dialogo>
   `,
   styles: `
     tr.baja { color: var(--tinta-2); }
     .rojo { color: var(--peligro); } .rojo:hover { background: var(--peligro-claro); }
     .mayus { text-transform: uppercase; }
+    .formulario { display: grid; gap: 1rem; }
     .dos { display: grid; grid-template-columns: 1fr 1fr; gap: 0.9rem; }
     small.falla { color: var(--peligro); }
     @media (max-width: 520px) { .dos { grid-template-columns: 1fr; } }
@@ -113,12 +109,13 @@ export class Empleados {
   private readonly api = inject(ApiService);
   private readonly avisos = inject(AvisoService);
   protected readonly auth = inject(AuthService);
-  private readonly dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
-  private readonly dlgBaja = viewChild.required<ElementRef<HTMLDialogElement>>('dlgBaja');
+  private readonly dlg = viewChild.required<Dialogo>('dlg');
+  private readonly dlgBaja = viewChild.required<Dialogo>('dlgBaja');
 
   protected readonly soloActivos = signal(true);
   protected readonly cargando = signal(true);
   protected readonly guardando = signal(false);
+  protected readonly dandoBaja = signal(false);
   private readonly lista = signal<Empleado[]>([]);
   protected readonly empleados = computed(() => [...this.lista()].sort((a, b) => Number(b.activo) - Number(a.activo) || a.nombre.localeCompare(b.nombre)));
   protected readonly editando = signal<Empleado | null>(null);
@@ -147,7 +144,7 @@ export class Empleados {
   abrir(e?: Empleado): void {
     this.editando.set(e ?? null);
     this.form.reset(e ? { nombre: e.nombre, apellidos: e.apellidos, puesto: e.puesto, rfc: e.rfc, telefono: e.telefono ?? '' } : undefined);
-    this.dlg().nativeElement.showModal();
+    this.dlg().abrir();
   }
 
   guardar(): void {
@@ -159,7 +156,7 @@ export class Empleados {
     (e ? this.api.put<Empleado>(`/api/empleados/${e.idEmpleado}`, cuerpo) : this.api.post<Empleado>('/api/empleados', cuerpo)).subscribe({
       next: r => {
         this.guardando.set(false);
-        this.dlg().nativeElement.close();
+        this.dlg().cerrar();
         this.avisos.ok(`${r.nombre} ${r.apellidos} ${e ? 'actualizado' : 'agregado'}.`);
         this.cargar();
       },
@@ -169,15 +166,16 @@ export class Empleados {
 
   pedirBaja(e: Empleado): void {
     this.porBaja.set(e);
-    this.dlgBaja().nativeElement.showModal();
+    this.dlgBaja().abrir();
   }
 
   darBaja(): void {
     const e = this.porBaja();
     if (!e) return;
+    this.dandoBaja.set(true);
     this.api.delete(`/api/empleados/${e.idEmpleado}`).subscribe({
-      next: () => { this.dlgBaja().nativeElement.close(); this.avisos.ok(`${e.nombre} quedó dado de baja.`); this.cargar(); },
-      error: err => { this.dlgBaja().nativeElement.close(); this.avisos.error(err); },
+      next: () => { this.dandoBaja.set(false); this.dlgBaja().cerrar(); this.avisos.ok(`${e.nombre} quedó dado de baja.`); this.cargar(); },
+      error: err => { this.dandoBaja.set(false); this.dlgBaja().cerrar(); this.avisos.error(err); },
     });
   }
 

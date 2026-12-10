@@ -1,4 +1,4 @@
-import { Component, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { Component, computed, inject, signal, viewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
@@ -6,21 +6,25 @@ import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { AvisoService } from '../../core/aviso.service';
 import { Cliente, Mensaje, Venta } from '../../core/models';
-import { dinero, formatoFechaHora } from '../../core/formato';
+import { dinero, formatoFechaHora, hoyIso } from '../../core/formato';
+import { Dialogo } from '../../shared/componentes/dialogo';
+import { SiRol } from '../../core/si-rol';
 import { Esqueleto } from '../../shared/componentes/esqueleto';
 import { Vacio } from '../../shared/componentes/vacio';
 
 @Component({
   selector: 'app-ventas',
-  imports: [FormsModule, RouterLink, Esqueleto, Vacio],
+  imports: [FormsModule, RouterLink, Esqueleto, Vacio, Dialogo, SiRol],
   template: `
     <header class="cabecera">
       <div>
-        <h1>Ventas</h1>
-        <p>Historial de tickets. Abre una venta para ver sus partidas, imprimir el ticket o reenviarlo por correo.</p>
+        <h1>{{ auth.esAdmin() ? 'Ventas y cancelaciones' : 'Tickets del día' }}</h1>
+        <p>{{ auth.esAdmin()
+          ? 'Historial completo de tickets. Abre una venta para ver sus partidas, reenviar el ticket o cancelarla.'
+          : 'Los tickets de hoy. Abre uno para imprimirlo o volver a enviarlo por correo al cliente.' }}</p>
       </div>
       <div class="acciones">
-        <a class="btn sec" routerLink="/reportes">Reporte de ventas en PDF</a>
+        <a class="btn sec" routerLink="/reportes" *siRol="'ADMIN'">Reporte de ventas en PDF</a>
         <a class="btn" routerLink="/venta">Registrar venta</a>
       </div>
     </header>
@@ -60,13 +64,11 @@ import { Vacio } from '../../shared/componentes/vacio';
       </div>
     }
 
-    <dialog #dlg aria-labelledby="venta-titulo" (close)="seleccion.set(null)" class="ancho">
+    <app-dialogo #dlg ancho="ancho" [titulo]="seleccion() ? 'Venta ' + seleccion()!.idVenta : ''" textoCancelar="Regresar"
+                 [subtitulo]="seleccion() ? fechaHora(seleccion()!.fechaHora) + ', atendió ' + seleccion()!.nombreEmpleado + ', cliente ' + (seleccion()!.nombreCliente || 'público general') : null"
+                 [ocupado]="enviando() || cancelando()" (cerrado)="seleccion.set(null)">
       @if (seleccion(); as v) {
-        <div class="dlg-cab">
-          <h2 id="venta-titulo">Venta {{ v.idVenta }}</h2>
-          <p class="tenue">{{ fechaHora(v.fechaHora) }}, atendió {{ v.nombreEmpleado }}, cliente {{ v.nombreCliente || 'público general' }}</p>
-        </div>
-        <div class="dlg-cuerpo">
+        <div class="tabla-dlg">
           <table>
             <thead><tr><th>Producto</th><th>Lote</th><th class="num">Piezas</th><th class="num">Precio</th><th class="num">Importe</th></tr></thead>
             <tbody>
@@ -77,36 +79,36 @@ import { Vacio } from '../../shared/componentes/vacio';
             </tbody>
             <tfoot><tr><td colspan="4" class="num fuerte">Total</td><td class="num cifra fuerte">{{ dinero(v.totalVenta) }}</td></tr></tfoot>
           </table>
-          @if (confirmarCancelacion()) {
-            <div class="confirmar" role="alert">
-              <p><strong>¿Cancelar la venta {{ v.idVenta }}?</strong> Las piezas regresan a sus lotes y el ticket deja de existir.</p>
-              <div class="fila">
-                <button class="btn sec chico" type="button" (click)="confirmarCancelacion.set(false)">Conservar venta</button>
-                <button class="btn peligro lleno chico" type="button" (click)="cancelar(v)">Sí, cancelar venta</button>
-              </div>
-            </div>
-          }
         </div>
-        <div class="dlg-pie">
+        @if (confirmarCancelacion()) {
+          <div class="confirmar" role="alert">
+            <p><strong>¿Cancelar la venta {{ v.idVenta }}?</strong> Las piezas regresan a sus lotes y el ticket deja de existir.</p>
+            <div class="fila">
+              <button class="btn sec chico" type="button" (click)="confirmarCancelacion.set(false)" [disabled]="cancelando()">Conservar venta</button>
+              <button class="btn peligro lleno chico" type="button" (click)="cancelar(v)" [disabled]="cancelando()" [attr.aria-busy]="cancelando()">Sí, cancelar venta</button>
+            </div>
+          </div>
+        }
+      }
+      <div pie>
+        @if (seleccion(); as v) {
           @if (auth.esAdmin() && !confirmarCancelacion()) {
-            <button class="btn peligro izq" type="button" (click)="confirmarCancelacion.set(true)">Cancelar venta</button>
+            <button class="btn peligro" type="button" (click)="confirmarCancelacion.set(true)">Cancelar venta</button>
           }
           @if (correoDe(v); as correo) {
-            <button class="btn sec" type="button" (click)="reenviar(v)" [disabled]="enviando()" [title]="'Enviar a ' + correo">{{ enviando() ? 'Enviando…' : 'Enviar ticket por correo' }}</button>
+            <button class="btn sec" type="button" (click)="reenviar(v)" [disabled]="enviando()" [attr.aria-busy]="enviando()" [title]="'Enviar a ' + correo">Enviar ticket por correo</button>
           }
           <button class="btn" type="button" (click)="ticket(v)">Ver ticket PDF</button>
-        </div>
-      }
-    </dialog>
+        }
+      </div>
+    </app-dialogo>
   `,
   styles: `
     .suma { margin: -0.25rem 0 0.75rem; color: var(--tinta-2); }
     .suma strong { color: var(--tinta); font-size: var(--t-m); }
     .fuerte { font-weight: 700; }
-    dialog.ancho { width: min(720px, calc(100vw - 2rem)); }
-    dialog .dlg-cab p { margin-top: 0.3rem; font-size: var(--t-xs); }
+    .tabla-dlg { overflow-x: auto; border: 1px solid var(--linea); border-radius: var(--r-control); }
     tfoot td { border-top: 2px solid var(--tinta); border-bottom: 0; }
-    .izq { margin-right: auto; }
     .confirmar { background: var(--peligro-claro); border-radius: var(--r-control); padding: 0.8rem 0.9rem; display: grid; gap: 0.6rem; }
     .fila { display: flex; gap: 0.5rem; flex-wrap: wrap; }
     @media (max-width: 600px) { .dlg-pie { flex-wrap: wrap; } }
@@ -118,14 +120,16 @@ export class Ventas {
   protected readonly auth = inject(AuthService);
   protected readonly dinero = dinero;
   protected readonly fechaHora = formatoFechaHora;
-  private readonly dlg = viewChild.required<ElementRef<HTMLDialogElement>>('dlg');
+  private readonly dlg = viewChild.required<Dialogo>('dlg');
 
   protected readonly cargando = signal(true);
   protected readonly enviando = signal(false);
+  protected readonly cancelando = signal(false);
   protected readonly ventas = signal<Venta[]>([]);
   private readonly correos = signal(new Map<number, string>());
-  protected readonly desde = signal('');
-  protected readonly hasta = signal('');
+  // El empleado ve por defecto sólo lo de hoy; el administrador, todo el historial.
+  protected readonly desde = signal(this.auth.esAdmin() ? '' : hoyIso());
+  protected readonly hasta = signal(this.auth.esAdmin() ? '' : hoyIso());
   protected readonly busqueda = signal('');
   protected readonly seleccion = signal<Venta | null>(null);
   protected readonly confirmarCancelacion = signal(false);
@@ -161,7 +165,7 @@ export class Ventas {
   abrir(v: Venta): void {
     this.confirmarCancelacion.set(false);
     this.seleccion.set(v);
-    this.dlg().nativeElement.showModal();
+    this.dlg().abrir();
   }
 
   ticket(v: Venta): void {
@@ -177,9 +181,10 @@ export class Ventas {
   }
 
   cancelar(v: Venta): void {
+    this.cancelando.set(true);
     this.api.delete(`/api/ventas/${v.idVenta}`).subscribe({
-      next: () => { this.dlg().nativeElement.close(); this.avisos.ok(`Venta ${v.idVenta} cancelada. Las piezas regresaron a sus lotes.`); this.cargar(); },
-      error: e => this.avisos.error(e),
+      next: () => { this.cancelando.set(false); this.dlg().cerrar(); this.avisos.ok(`Venta ${v.idVenta} cancelada. Las piezas regresaron a sus lotes.`); this.cargar(); },
+      error: e => { this.cancelando.set(false); this.avisos.error(e); },
     });
   }
 }
