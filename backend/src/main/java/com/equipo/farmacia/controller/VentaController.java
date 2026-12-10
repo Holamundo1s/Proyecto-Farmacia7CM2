@@ -5,6 +5,7 @@ import com.equipo.farmacia.dto.VentaRequest;
 import com.equipo.farmacia.dto.VentaResponse;
 import com.equipo.farmacia.exception.ApiError;
 import com.equipo.farmacia.service.CorreoService;
+import com.equipo.farmacia.service.PdfService;
 import com.equipo.farmacia.service.VentaService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -49,10 +50,12 @@ public class VentaController {
 
     private final VentaService service;
     private final CorreoService correoService;
+    private final PdfService pdfService;
 
-    public VentaController(VentaService service, CorreoService correoService) {
+    public VentaController(VentaService service, CorreoService correoService, PdfService pdfService) {
         this.service = service;
         this.correoService = correoService;
+        this.pdfService = pdfService;
     }
 
     @GetMapping
@@ -84,8 +87,17 @@ public class VentaController {
         return ResponseEntity.created(location).body(response);
     }
 
+    @GetMapping(value = "/{id}/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    @Operation(summary = "Descargar ticket en PDF", description = "Genera el ticket de la venta con OpenPDF.")
+    @ApiResponse(responseCode = "200", description = "Archivo PDF", content = @Content(mediaType = "application/pdf"))
+    public ResponseEntity<byte[]> ticketPdf(
+            @Parameter(description = "Identificador positivo", example = "1")
+            @PathVariable @Positive Integer id) {
+        return ReporteController.pdf(pdfService.ticketVenta(service.findById(id)), "ticket-venta-" + id + ".pdf");
+    }
+
     @PostMapping("/{id}/ticket")
-    @Operation(summary = "Reenviar ticket por correo", description = "Envía el ticket al correo del cliente de la venta.")
+    @Operation(summary = "Reenviar ticket por correo", description = "Envía el ticket al correo del cliente de la venta, con el PDF adjunto.")
     @ApiResponse(responseCode = "200", description = "Correo enviado")
     @ApiResponse(responseCode = "502", description = "Fallo del servidor SMTP",
             content = @Content(schema = @Schema(implementation = ApiError.class)))
